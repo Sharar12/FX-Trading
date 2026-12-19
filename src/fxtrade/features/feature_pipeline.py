@@ -3,10 +3,11 @@
 Assembles the four specialist, mathematically-defined feature blocks into one
 ``(T, F)`` float32 matrix per timeframe on the GPU:
 
-    technical          Expert A   RSI / MACD / EMA / SMA / Bollinger / Stoch / ADX / ATR / ROC
-    price_action       Expert B   candlestick anatomy, patterns, breakouts / false breakouts
-    market_structure   Expert B/H swings, BOS, CHoCH, liquidity sweeps, trend & regime flags
-    volatility         Expert E   realised vol, RiskMetrics EWMA, Parkinson, Garman-Klass, ...
+    ohlcv              primary      scale-free candle sequence (returns, geometry, volume)
+    technical          optional legacy   RSI / MACD / EMA / SMA / Bollinger / Stoch / ADX / ATR / ROC
+    price_action       optional legacy   candlestick anatomy, patterns, breakouts
+    market_structure   optional legacy   swings, BOS, CHoCH, liquidity sweeps, regime flags
+    volatility         optional legacy   realised vol, EWMA, Parkinson, Garman-Klass, ...
 
 All features at row ``t`` depend only on bars ``<= t`` (strictly causal).  They
 are *raw* (un-normalised); normalisation statistics are fitted on the training
@@ -19,15 +20,18 @@ from dataclasses import dataclass
 
 import torch
 
-from . import market_structure, price_action, technical, volatility
+from . import market_structure, ohlcv, price_action, technical, volatility
 
 BLOCKS = {
+    "ohlcv": ohlcv.ohlcv_features,
     "technical": technical.technical_features,
     "price_action": price_action.price_action_features,
     "market_structure": market_structure.market_structure_features,
     "volatility": volatility.volatility_features,
 }
-DEFAULT_BLOCKS = ("technical", "price_action", "market_structure", "volatility")
+# Primary input is normalised OHLCV only.  The legacy indicator blocks remain
+# available as optional inputs for old experiments, but they are not mandatory.
+DEFAULT_BLOCKS = ("ohlcv",)
 
 
 @dataclass
@@ -49,6 +53,7 @@ def extract_timeframe_features(
     l: torch.Tensor,
     c: torch.Tensor,
     blocks: tuple[str, ...] | list[str] = DEFAULT_BLOCKS,
+    v: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, list[str]]:
     """Compute causal features for one timeframe of one instrument on CUDA.
 
@@ -87,7 +92,10 @@ def extract_timeframe_features(
     xs: list[torch.Tensor] = []
     names: list[str] = []
     for block in blocks:
-        xb, nb = BLOCKS[block](o, h, l, c)
+        if block == "ohlcv":
+            xb, nb = ohlcv.ohlcv_features(o, h, l, c, v)
+        else:
+            xb, nb = BLOCKS[block](o, h, l, c)
         xb = torch.nan_to_num(xb, nan=0.0, posinf=0.0, neginf=0.0)
         xs.append(xb.to(torch.float32))
         names.extend(nb)

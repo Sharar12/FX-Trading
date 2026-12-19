@@ -156,13 +156,18 @@ def build_timeframe_store(
     h = torch.from_numpy(df["high"].to_numpy(dtype=np.float64, copy=True)).to(dev)
     l = torch.from_numpy(df["low"].to_numpy(dtype=np.float64, copy=True)).to(dev)
     c = torch.from_numpy(df["close"].to_numpy(dtype=np.float64, copy=True)).to(dev)
-    X_raw, names = extract_timeframe_features(o, h, l, c, blocks=blocks)
+    v = (
+        torch.from_numpy(df["volume"].to_numpy(dtype=np.float64, copy=True)).to(dev)
+        if "volume" in df.columns
+        else None
+    )
+    X_raw, names = extract_timeframe_features(o, h, l, c, blocks=blocks, v=v)
     # Keep positive raw prices on GPU for forward-return labels; the input
     # tensors are intentionally freed before normalisation below.
     high32 = h.to(torch.float32).contiguous()
     low32 = l.to(torch.float32).contiguous()
     close32 = c.to(torch.float32).contiguous()
-    del o, h, l, c
+    del o, h, l, c, v
 
     bar_ts = _to_epoch_sec(df["timestamp"]).to(dev)
     avail = bar_ts + int(interval_seconds(timeframe))

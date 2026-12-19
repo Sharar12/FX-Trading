@@ -1,4 +1,4 @@
-"""Causal forward-return targets and cost-aware direction labels on the GPU.
+"""Causal forward-return targets and binary direction labels on the GPU.
 
 All functions operate on the anchor decision clock defined in Phase 2:
 
@@ -12,21 +12,22 @@ All functions operate on the anchor decision clock defined in Phase 2:
 
   Labels only ever look *forward* from the decision bar; features only ever
   look backward, so there is no feature/label leakage.
+
+The trading decision is strictly binary: SELL or BUY.  There is no HOLD class,
+no HOLD output and no abstention / dead-zone policy.
 """
 
 from __future__ import annotations
 
 import torch
 
-DIRECTION_CLASSES = ("SELL", "HOLD", "BUY")
-DIRECTION_CLASSES_BINARY = ("SELL", "BUY")
-SELL, HOLD, BUY = 0, 1, 2
-BINARY_SELL, BINARY_BUY = 0, 1
+DIRECTION_CLASSES = ("SELL", "BUY")
+SELL, BUY = 0, 1
 
 
-def direction_class_names(include_hold: bool = True) -> tuple[str, ...]:
-    """Class names for the configured direction task."""
-    return DIRECTION_CLASSES if include_hold else DIRECTION_CLASSES_BINARY
+def direction_class_names() -> tuple[str, ...]:
+    """Class names for the binary SELL/BUY direction task."""
+    return DIRECTION_CLASSES
 
 
 def forward_returns_bps(
@@ -83,33 +84,16 @@ def forward_returns_bps(
 
 def direction_labels(
     returns_bps: torch.Tensor,
-    threshold_bps: float,
-    *,
-    include_hold: bool = True,
+    threshold_bps: float = 0.0,
 ) -> torch.Tensor:
-    """Map returns (bps) to direction classes.
+    """Map returns (bps) to binary direction classes: SELL=0 / BUY=1.
 
-    ``include_hold=True``: SELL=0 (return < -threshold) / HOLD=1 (inside the
-    cost dead zone) / BUY=2 (return > +threshold).
-
-    ``include_hold=False``: binary SELL=0 / BUY=1 by the sign of the forward
-    return; there is no HOLD class (threshold is ignored).
+    The class is set by the sign of the forward return (``> 0`` -> BUY,
+    otherwise SELL).  ``threshold_bps`` is accepted for backward compatibility
+    but is ignored: there is no HOLD class and no dead zone.
     """
-    if threshold_bps < 0:
-        raise ValueError("threshold_bps must be >= 0")
-    thr = float(threshold_bps)
-    if not include_hold:
-        return torch.where(
-            returns_bps > 0.0,
-            torch.full_like(returns_bps, BINARY_BUY, dtype=torch.long),
-            torch.full_like(returns_bps, BINARY_SELL, dtype=torch.long),
-        )
     return torch.where(
-        returns_bps > thr,
+        returns_bps > 0.0,
         torch.full_like(returns_bps, BUY, dtype=torch.long),
-        torch.where(
-            returns_bps < -thr,
-            torch.full_like(returns_bps, SELL, dtype=torch.long),
-            torch.full_like(returns_bps, HOLD, dtype=torch.long),
-        ),
+        torch.full_like(returns_bps, SELL, dtype=torch.long),
     )

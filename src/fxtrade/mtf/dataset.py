@@ -269,7 +269,7 @@ def prepare_mtf_dataset(
     if anchor not in tfs:
         raise ValueError(f"anchor {anchor!r} must be one of timeframes {tfs}")
     source = str(cfg.data.get("source", "dukascopy"))
-    blocks = tuple(str(b) for b in cfg.mtf.get("feature_blocks", ["technical", "price_action", "market_structure", "volatility"]))
+    blocks = tuple(str(b) for b in cfg.mtf.get("feature_blocks", ["ohlcv"]))
     lookbacks = {tf: int(cfg.mtf.lookbacks[tf]) for tf in tfs}
     tset = trade_settings(cfg)
     fd_raw = str(cfg.mtf.get("feature_dtype", "float32")).lower()

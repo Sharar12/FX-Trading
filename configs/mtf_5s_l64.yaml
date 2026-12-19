@@ -22,7 +22,7 @@ mtf:
   lookbacks:
     5s: 2048
   anchor: 5s
-  feature_blocks: [technical, price_action, market_structure, volatility]
+  feature_blocks: [ohlcv]
   normalization_clip: 8.0
   splits:
     train: 0.70
@@ -63,12 +63,8 @@ mtf:
     pinball_weight: 1.0
     direction_weight: 1.0
     gate_entropy_weight: 0.01
-    # Direction label over 64 x 5s = 5m20s.
-    # direction_include_hold: false -> binary SELL/BUY by the sign of the forward
-    # return (no HOLD class, dead zone ignored). true -> 3-class SELL/HOLD/BUY
-    # with a +/-direction_cost_bps dead zone (round-trip 1.2 bps).
+    # Binary SELL/BUY direction label over 64 x 5s = 5m20s (no HOLD class).
     direction_horizon: 64
-    direction_include_hold: false
     direction_cost_bps: 1.2
 
   # TP/SL triple-barrier trade heads on the 5s timeframe.

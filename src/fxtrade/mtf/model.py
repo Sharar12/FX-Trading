@@ -1,4 +1,4 @@
-"""Custom multi-timeframe Transformer with specialist experts and learned gating.
+"""Custom multi-timeframe Transformer with learned pattern experts and learned gating.
 
 Input
 -----
@@ -21,17 +21,16 @@ Architecture
    interactions (e.g. a 1m breakout conditioned on the completed 4h trend).
 3. **Shared representation.** Mean-pooled encoder output ``h`` plus the mean
    token of each timeframe.
-4. **Specialist experts + learned MoE gate.** Seven expert MLPs consume causal
-   pooled features from methodology-specific feature groups:
-   A technical, B price-action/structure, C trend/momentum, D mean reversion,
-   E volatility/risk, F statistical/ML (all features), H regime.  A
-   context-dependent softmax gate over ``h`` mixes the expert outputs.  The
-   gate is learned from data; no hand-fixed expert weights are used.
+4. **Learned pattern experts + learned MoE gate.** ``n_experts`` identical
+   expert MLPs consume the pooled causal feature window across timeframes.
+   They have no hardcoded technical-indicator identities; each starts from a
+   different random initialisation and the context-dependent softmax gate
+   over ``h`` learns to route and differentiate the experts during training.
 5. **Heads.** For each timeframe and each horizon (own-timeframe candles) a
    quantile head outputs P10/P50/P90 forward cumulative log returns in bps
-   (sorted to enforce monotonic quantiles).  A direction head outputs 2-class
-   (SELL / BUY) or 3-class (SELL / HOLD / BUY) logits on the anchor timeframe
-   depending on the configured ``direction_classes``.
+   (sorted to enforce monotonic quantiles).  A binary direction head outputs
+   2-class (SELL / BUY) logits on the anchor timeframe.  There is no HOLD
+   class or abstention output.
 
 Everything runs on CUDA; there is no CPU fallback.
 """
@@ -62,8 +61,9 @@ class MultiTimeframeTransformer(nn.Module):
         dropout: float = 0.1,
         tokens_per_tf: int = 32,
         expert_hidden: int = 128,
+        n_experts: int = 7,
         trade_head: bool = False,
-        direction_classes: int = 3,
+        direction_classes: int = 2,
         n_pairs: int = 1,
         use_session: bool = False,
     ) -> None:
@@ -89,8 +89,13 @@ class MultiTimeframeTransformer(nn.Module):
         self._expert_hidden = int(expert_hidden)
         self.use_trade_head = bool(trade_head)
         self.direction_classes = int(direction_classes)
-        if self.direction_classes not in (2, 3):
-            raise ValueError(f"direction_classes must be 2 or 3, got {self.direction_classes}")
+        if self.direction_classes != 2:
+            raise ValueError(
+                f"direction_classes must be 2 (SELL/BUY); HOLD is not supported, got {self.direction_classes}"
+            )
+        self._n_experts = int(n_experts)
+        if self._n_experts < 1:
+            raise ValueError(f"n_experts must be >= 1, got {self._n_experts}")
         self.n_pairs = int(n_pairs)
         if self.n_pairs < 1:
             raise ValueError(f"n_pairs must be >= 1, got {self.n_pairs}")
@@ -148,71 +153,24 @@ class MultiTimeframeTransformer(nn.Module):
         self.encoder = nn.TransformerEncoder(layer, num_layers=int(n_layers), enable_nested_tensor=False)
         self.final_norm = nn.LayerNorm(d_model)
 
-        # ---- specialist expert groups (feature-name based) ---------------
-        tech = [n for n in self.feature_names if n.startswith("tech_")]
-        pa = [n for n in self.feature_names if n.startswith("pa_")]
-        ms = [n for n in self.feature_names if n.startswith("ms_")]
-        vol = [n for n in self.feature_names if n.startswith("vol_")]
-        name_set = set(self.feature_names)
-
-        def pick(*names: str) -> list[str]:
-            return [n for n in names if n in name_set]
-
-        trend = pick(
-            "tech_macd_line", "tech_macd_hist", "tech_ema_9_rel", "tech_ema_21_rel",
-            "tech_ema_50_rel", "tech_ema_200_rel", "tech_sma_5_rel", "tech_sma_20_rel",
-            "tech_sma_50_rel", "tech_adx_14", "tech_plus_di_14", "tech_minus_di_14",
-            "tech_roc_5", "tech_roc_10", "tech_roc_20", "ms_structure_trend",
-            "ms_trend_strength_atr", "ms_trend_slope_atr", "ms_ema20_rel", "ms_ema100_rel",
-            "ms_bos_up", "ms_bos_dn", "ms_choch_up", "ms_choch_dn",
-        )
-        meanrev = pick(
-            "tech_rsi_7", "tech_rsi_14", "tech_rsi_21", "tech_bb_z_20",
-            "tech_bb_bandwidth_20", "tech_stoch_k", "tech_stoch_d", "pa_close_location",
-            "pa_bullish_engulfing", "pa_bearish_engulfing", "pa_breakout_up_20",
-            "pa_breakout_dn_20", "ms_range_pos_20", "ms_dist_prior_high_20_atr",
-            "ms_dist_prior_low_20_atr", "ms_dist_prior_high_50_atr", "ms_dist_prior_low_50_atr",
-            "ms_sweep_high", "ms_sweep_low", "vol_ret_z_1",
-        )
-        volrisk = list(vol) + pick("tech_atr_pct_14", "ms_regime_high_vol", "ms_regime_range")
-        regime = pick(
-            "ms_regime_bull", "ms_regime_bear", "ms_regime_range", "ms_regime_high_vol",
-            "tech_adx_14", "tech_plus_di_14", "tech_minus_di_14", "tech_atr_pct_14",
-            "vol_rv_12", "vol_rv_48", "vol_rv_240", "vol_ewma_94", "vol_ratio_12_48",
-            "vol_expansion_12_240",
-        )
-
-        groups: list[tuple[str, list[str]]] = [
-            ("A_technical", tech),
-            ("B_price_action_structure", pa + ms),
-            ("C_trend_momentum", trend),
-            ("D_mean_reversion", meanrev),
-            ("E_volatility_risk", volrisk),
-            ("F_statistical_ml", list(self.feature_names)),
-            ("H_regime", regime),
-        ]
-        name_to_idx = {n: i for i, n in enumerate(self.feature_names)}
-        self.expert_names: list[str] = []
-        self.expert_cols: list[list[int]] = []
-        for ename, cols in groups:
-            if not cols:
-                raise ValueError(f"expert {ename} has no matching features")
-            self.expert_names.append(ename)
-            self.expert_cols.append([name_to_idx[c] for c in cols])
-
+        # ---- learned pattern experts (no hardcoded indicator identities) --
+        # Every expert consumes the full pooled causal feature window; experts
+        # differ only by random initialisation and by what the learned gate
+        # routes to them during training.
         n_tf = len(self.timeframes)
-        # Each expert sees (mean, last) pooled features of its columns across timeframes.
+        expert_in = self.n_features * 2 * n_tf
+        self.expert_names: list[str] = [f"pattern_expert_{i}" for i in range(self._n_experts)]
         self.experts = nn.ModuleList(
             [
                 nn.Sequential(
-                    nn.LayerNorm(len(cols) * 2 * n_tf),
-                    nn.Linear(len(cols) * 2 * n_tf, int(expert_hidden)),
+                    nn.LayerNorm(expert_in),
+                    nn.Linear(expert_in, int(expert_hidden)),
                     nn.GELU(),
                     nn.Dropout(float(dropout)),
                     nn.Linear(int(expert_hidden), d_model),
                     nn.GELU(),
                 )
-                for cols in self.expert_cols
+                for _ in range(self._n_experts)
             ]
         )
         self.n_experts = len(self.experts)
@@ -289,6 +247,7 @@ class MultiTimeframeTransformer(nn.Module):
             "dropout": self._dropout,
             "tokens_per_tf": self.tokens_per_tf,
             "expert_hidden": self._expert_hidden,
+            "n_experts": self.n_experts,
             "trade_head": self.use_trade_head,
             "direction_classes": self.direction_classes,
             "n_pairs": self.n_pairs,
@@ -366,15 +325,12 @@ class MultiTimeframeTransformer(nn.Module):
             tf_h[tf] = seq[:, offset : offset + nt, :].mean(dim=1)
             offset += nt
 
-        # 4) methodology-specific experts pooled from the causal window features
+        # 4) learned pattern experts pooled from the causal window features
         last = torch.stack([windows[tf][:, -1, :] for tf in tfs], dim=1)       # (B, n_tf, F)
         mean = torch.stack([windows[tf].mean(dim=1) for tf in tfs], dim=1)     # (B, n_tf, F)
         pool = torch.stack([mean, last], dim=2)                                # (B, n_tf, 2, F)
-        expert_outs = []
-        for cols, net in zip(self.expert_cols, self.experts):
-            idx = torch.tensor(cols, device=pool.device, dtype=torch.long)
-            sel = pool[:, :, :, idx].reshape(B, -1)
-            expert_outs.append(net(sel))
+        pooled = pool.reshape(B, -1)
+        expert_outs = [net(pooled) for net in self.experts]
         exp_stack = torch.stack(expert_outs, dim=1)            # (B, K, d)
         gate = torch.softmax(self.gate(h), dim=-1)             # (B, K)
         z = torch.einsum("bk,bkd->bd", gate, exp_stack)

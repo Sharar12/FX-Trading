@@ -24,7 +24,6 @@ from .trade import trade_settings
 def _balance_direction_anchors(ds, cfg, anchors: torch.Tensor, *, seed: int) -> torch.Tensor:
     """Resample training anchors to equal counts per direction class."""
     s = training_settings(cfg)
-    include_hold = bool(s["direction_include_hold"])
     n_classes = int(s["direction_classes"])
     _, h_idx = direction_index(cfg, ds.horizons)
     anchor = str(cfg.mtf.anchor)
@@ -36,7 +35,7 @@ def _balance_direction_anchors(ds, cfg, anchors: torch.Tensor, *, seed: int) -> 
             raise RuntimeError(f"{anchor}: store has no close prices; cannot balance direction sampling")
         rets = lab["labels"][anchor][:, h_idx].float()
         ok = lab["valid"][anchor][:, h_idx].bool()
-        labels = direction_labels(rets, s["direction_cost_bps"], include_hold=include_hold)
+        labels = direction_labels(rets, s["direction_cost_bps"])
         if ok.any():
             valid_anchors_parts.append(chunk.to(ds.device)[ok])
             valid_labels_parts.append(labels[ok])
@@ -88,6 +87,16 @@ def _resolve(path: str | Path) -> Path:
     return local_path(Path(path))
 
 
+def _fmt_duration(seconds: float) -> str:
+    """Format a duration as ``1h 02m``, ``3m 05s`` or ``12s``."""
+    s = max(0, int(round(float(seconds))))
+    if s >= 3600:
+        return f"{s // 3600}h {(s % 3600) // 60:02d}m"
+    if s >= 60:
+        return f"{s // 60}m {s % 60:02d}s"
+    return f"{s}s"
+
+
 def build_model(ds: MTFDataset | MultiPairMTFDataset, cfg) -> MultiTimeframeTransformer:
     """Construct the MTF Transformer from ``cfg.mtf.model`` and dataset metadata."""
     m = cfg.mtf.get("model", {}) or {}
@@ -110,8 +119,9 @@ def build_model(ds: MTFDataset | MultiPairMTFDataset, cfg) -> MultiTimeframeTran
         dropout=float(m.get("dropout", 0.1)),
         tokens_per_tf=int(m.get("tokens_per_tf", 32)),
         expert_hidden=int(m.get("expert_hidden", 128)),
+        n_experts=int(m.get("n_experts", 7)),
         trade_head=bool(trade_settings(cfg)["enabled"]),
-        direction_classes=int(training_settings(cfg)["direction_classes"]),
+        direction_classes=2,
         n_pairs=len(ds.pairs),
         use_session=bool(m.get("use_session_features", False)),
     )
@@ -229,6 +239,7 @@ def train_mtf(
     skip_nonfinite = bool(tcfg.get("skip_nonfinite", True))
     balanced_sampling = bool(tcfg.get("balanced_direction_sampling", False))
     log_every = int(tcfg.get("log_every_steps", 25))
+    progress_every = float(tcfg.get("progress_every_seconds", 5.0))
     if epochs < 1 or n_train < 1 or batch_size < 1:
         raise ValueError("epochs, samples_per_epoch and batch_size must be >= 1")
     batch_size = max(batch_size, min_batch_size)
@@ -317,6 +328,7 @@ def train_mtf(
         seen = 0
         steps_run = 0
         ep_step_t0 = time.time()
+        last_progress = ep_step_t0
         idx = 0
         n_anchors = int(anchors.numel())
         while idx < n_anchors:
@@ -378,6 +390,20 @@ def train_mtf(
             acc["loss"] += float(loss.item()) * b
             for k, pv in parts.items():
                 acc[k] = acc.get(k, 0.0) + float(pv.item()) * b
+            if verbose and progress_every > 0:
+                now = time.time()
+                if now - last_progress >= progress_every:
+                    last_progress = now
+                    elapsed = now - ep_step_t0
+                    sps = seen / max(elapsed, 1e-9)
+                    eta = (n_anchors - seen) / max(sps, 1e-9)
+                    print(
+                        f"[ep {epoch}/{epochs}] train {seen / max(n_anchors, 1) * 100:5.1f}% "
+                        f"| {seen:,}/{n_anchors:,} samples | batch {steps_run} "
+                        f"| loss {acc['loss'] / max(seen, 1):.4f} | {sps:,.0f} samp/s "
+                        f"| elapsed {_fmt_duration(elapsed)} | eta {_fmt_duration(eta)}",
+                        flush=True,
+                    )
         seen_n = max(seen, 1)
         tr_loss = acc["loss"] / seen_n
         tr_parts = {k: v / seen_n for k, v in acc.items() if k != "loss"}
@@ -387,6 +413,8 @@ def train_mtf(
                 va = evaluate_dataset(
                     model, ds, "val", cfg, n_samples=n_eval, seed=seed + 101,
                     batch_size=cur_eval_bs, verbose=False,
+                    progress_every_seconds=progress_every if verbose else 0.0,
+                    progress_label=f"ep {epoch}/{epochs} val",
                 )
                 break
             except Exception as exc:  # noqa: BLE001 - handle validation OOM gracefully

@@ -1,4 +1,10 @@
-﻿# FX Trading â€” GPU-only research pipeline
+﻿# FX Trading — GPU-only research pipeline
+
+- **Code (GitHub):** [Sharar12/FX-Trading](https://github.com/Sharar12/FX-Trading) (this repo)
+- **Checkpoints & artifacts (Hugging Face):** [qaz1029/FX-Trading](https://huggingface.co/qaz1029/FX-Trading) — trained `checkpoints/` + evaluation `artifacts/` (code is not duplicated there; see the HF model card for download examples)
+- **License:** MIT — see [LICENSE](LICENSE)
+- **Stack:** Python 3.12 · PyTorch 2.16 (CUDA 13.2) · GPU-only (CUDA required, no CPU fallback)
+
 
 From-scratch deep learning for FX forecasting, built as a clean starting point for a research
 paper. Everything (interpreter, packages, caches, temp files, data, checkpoints, logs, plots)
@@ -6,6 +12,8 @@ lives inside this folder; all numerical work (features, training, evaluation, ba
 the CUDA GPU with no CPU fallback.
 
 > **Doc note (2026-12-19):** this README was checked against src/fxtrade/**, configs/*.yaml and step1-3*.py. Â§5b documents the actual run-script defaults; paper/research_protocol.md Â§11 and paper/literature_review.md were updated to match. Run-script defaults in older paragraphs are noted where they differ.
+>
+> **Binary decision correction (2026-12-19):** the model has exactly two decisions, **BUY** and **SELL**. There is no HOLD class, HOLD output, dead zone or abstention policy. Every completed 1-minute candle gets a BUY or SELL decision: BUY when `EV_long >= EV_short`, otherwise SELL, and negative selected EV is reported (not suppressed). The primary input is normalised OHLCV (`feature_blocks: [ohlcv]`); the 7 MoE experts are learned pattern experts with no hardcoded technical-indicator identities. Triple-barrier trade targets/classes (`SL_FIRST`, `TIMEOUT`, `TP_FIRST`) for LONG and SHORT and all TP/SL heads/losses are unchanged. Older result tables below that mention HOLD come from earlier 3-class runs and are kept as history only.
 
 Three workflows live here:
 
@@ -24,9 +32,9 @@ Three workflows live here:
 
 - `src/fxtrade/mtf/model.py` â€” `MultiTimeframeTransformer`: per-TF patch tokenizer (32 patches/TF â†’
   192 tokens for 6 TFs), 3-layer pre-LN cross-TF encoder, mean + per-TF pooled representations,
-  7 expert MLPs (A technical, B price action/structure, C trend/momentum, D mean reversion,
-  E volatility/risk, F all features, H regime) with a learned softmax gate and `fuse_norm`,
-  per-TF per-horizon P10/P50/P90 heads (sorted), anchor direction head (2- or 3-class), and an
+  7 learned pattern expert MLPs (identical architecture, no hardcoded indicator identities) with a
+  learned softmax gate and `fuse_norm`,
+  per-TF per-horizon P10/P50/P90 heads (sorted), binary anchor direction head (SELL/BUY only), and an
   optional trade head (`(B,2,3)` outcome logits + softplus `(B,2,2)` TP/SL excursions). Optional
   pair embeddings (`n_pairs > 1`) and 4-dim causal UTC session features (`use_session`). Heads are
   init near zero (std 0.01) so training starts at the zero-forecast baseline.
@@ -34,8 +42,10 @@ Three workflows live here:
   `asof+1..asof+H`, LONG/SHORT brackets with fixed TP/SL (bps of entry price), SL-first tie rule,
   TIMEOUT at horizon close, returns gross bps + MFE/MAE excursion targets; `trade_settings`
   validates/enables the head (off by default).
-- `src/fxtrade/mtf/labels.py` â€” forward cumulative log returns (bps) and SELL/HOLD/BUY labels with
-  a cost dead zone (`direction_labels`, `include_hold` toggle).
+- `src/fxtrade/mtf/labels.py` â€” forward cumulative log returns (bps) and binary SELL/BUY direction
+  labels (`direction_labels`; no HOLD class, no dead zone).
+- `src/fxtrade/mtf/decision.py` â€” binary BUY/SELL decision helpers: `select_direction_action`
+  (BUY if `EV_long >= EV_short`, else SELL) and `direction_from_logits` (SELL/BUY argmax).
 - `src/fxtrade/mtf/evaluation.py` â€” `compute_losses` (pinball + direction CE + gate-entropy penalty,
   optional trade CE + SmoothL1 levels), training-only climatology/prior baselines
   (`training_label_baselines`), direction/quantile/trade metrics (accuracy, balanced acc, macro-F1,
@@ -83,7 +93,8 @@ D:\Thesis\FX Trading\
 â”‚  â”œâ”€ config.py              # YAML config + dotted CLI overrides
 â”‚  â”œâ”€ features/builder.py    # 49-feature all-pairs feature builder (classification + forecast task)
 â”‚  â”œâ”€ features/indicators.py # causal GPU indicator primitives
-â”‚  â”œâ”€ features/{technical,price_action,market_structure,volatility}.py  # 73-feature MTF blocks
+â”‚  â”œâ”€ features/ohlcv.py     # primary OHLCV feature block (11 causal features)
+â”‚  â”œâ”€ features/{technical,price_action,market_structure,volatility}.py  # optional legacy 73-feature blocks
 â”‚  â”œâ”€ features/feature_pipeline.py  # per-timeframe causal feature pipeline
 â”‚  â”œâ”€ metrics.py             # GPU classification metrics + strategy backtest
 â”‚  â”œâ”€ plots.py               # training / equity plots (PNG in run dir)
@@ -378,7 +389,7 @@ Full per-step curves and cost/threshold sensitivity grids are in each run's esu
 A second, research-grade track extends the pipeline toward the six-timeframe forecasting and
 decision-support project described in `paper/research_protocol.md`: six synchronised timeframes
 (`1m, 5m, 15m, 1h, 4h, 1d`), specialist expert branches, a custom multi-timeframe Transformer,
-trainable MoE gating, calibrated BUY/SELL/HOLD probabilities, a triple-barrier trade planner and
+trainable MoE gating, calibrated BUY/SELL probabilities (binary only), a triple-barrier trade planner and
 cost-aware backtesting.
 
 **Status: Phases 1-2 are complete and a simplified first version of Phase 3-6 has been
@@ -404,9 +415,10 @@ New code (first end-to-end MTF pipeline, in addition to the Phase 1-2 modules be
 
 | path | role |
 |---|---|
-| `src/fxtrade/mtf/labels.py` | GPU causal forward-return targets `1e4*log(close[asof+h]/close[asof])` with validity mask; SELL/HOLD/BUY dead-zone labels (threshold = round-trip cost) |
-| `src/fxtrade/mtf/model.py` | `MultiTimeframeTransformer` (2.30M params for quantile+direction; 2,314,329 with the optional `trade_head`): per-TF patch tokenizer (32 patches/TF â†’ 192 tokens, shared positional + TF embeddings), 3-layer cross-TF Transformer encoder, 7 methodology experts over pooled causal features (A technical, B price action/structure, C trend/momentum, D mean reversion, E volatility/risk, F statistical/ML, H regime), learned softmax gate, per-TF P10/P50/P90 heads; optional 3-class direction head and optional TP/SL trade heads (LONG/SHORT 3-class outcome logits + softplus LONG/SHORT TP/SL excursion distances in bps) |
-| `src/fxtrade/mtf/evaluation.py` | pinball + direction cross-entropy + gate-entropy/load-balance losses, plus optional trade outcome CE and smooth-L1 excursion loss; GPU-only metrics (pinball skill vs all-zero and vs unconditional training-set quantile "climatology" baseline, median RMSE/MAE vs no-change, 80% interval coverage, accuracy/balanced accuracy/macro-F1/Brier/log-loss/ECE, train-majority/class-prior baselines, gate weights/entropy); trade metrics (LONG/SHORT 3-class accuracy, TP-vs-SL resolved accuracy, base rates, Brier/log-loss vs training prior, excursion MAE vs mean baseline, simulated EV>0 policy after cost with win rate/avg net bps/profit factor, always-long/short and always-on baselines); deterministic batch evaluation; `training_label_baselines` estimates all baselines from training labels only |
+| `src/fxtrade/mtf/labels.py` | GPU causal forward-return targets `1e4*log(close[asof+h]/close[asof])` with validity mask; binary SELL/BUY labels (no HOLD, no dead zone) |
+| `src/fxtrade/mtf/decision.py` | binary BUY/SELL policy: select the higher EV side (BUY on ties), never HOLD; reports negative selected EV |
+| `src/fxtrade/mtf/model.py` | `MultiTimeframeTransformer`: per-TF patch tokenizer (32 patches/TF â†’ 192 tokens, shared positional + TF embeddings), 3-layer cross-TF Transformer encoder, 7 learned pattern experts over the pooled causal OHLCV features (no hardcoded technical-indicator identities), learned softmax gate, per-TF P10/P50/P90 heads; binary SELL/BUY direction head and optional TP/SL trade heads (LONG/SHORT 3-class outcome logits + softplus LONG/SHORT TP/SL excursion distances in bps) |
+| `src/fxtrade/mtf/evaluation.py` | pinball + binary direction cross-entropy + gate-entropy/load-balance losses, plus optional trade outcome CE and smooth-L1 excursion loss; GPU-only metrics (pinball skill vs all-zero and vs unconditional training-set quantile "climatology" baseline, median RMSE/MAE vs no-change, 80% interval coverage, accuracy/balanced accuracy/macro-F1/Brier/log-loss/ECE, train-majority/class-prior baselines, gate weights/entropy); trade metrics (LONG/SHORT 3-class accuracy, TP-vs-SL resolved accuracy, base rates, Brier/log-loss vs training prior, excursion MAE vs mean baseline, simulated EV>0 policy after cost with win rate/avg net bps/profit factor, always-long/short and always-on baselines); deterministic batch evaluation; `training_label_baselines` estimates all baselines from training labels only |
 | `src/fxtrade/mtf/train.py` | AdamW + warmup/cosine, bf16 autocast, grad clip, per-epoch validation on a fixed subset, early stopping, best/last checkpoints, `history.csv` / `metrics.jsonl` / `summary.json` |
 | `src/fxtrade/mtf/dataset.py` (extended) | `MTFDataset.sample_anchors` / `gather_batch` attach forward-return labels and validity masks on the GPU; `TimeframeStore` keeps raw `high/low/close` tensors |
 | `configs/mtf_default.yaml` | 1m research platform config (long-history six timeframes, quantile + direction heads, trade head off) |
@@ -423,8 +435,10 @@ New code (Phase 1-2):
 | `src/fxtrade/data/ingestion.py` | raw parquet loading with source/provenance metadata and SHA-256 |
 | `src/fxtrade/data/synchronization.py` | point-in-time as-of alignment: a candle is usable iff `bar_open + duration <= decision_time`; staleness age recorded; no synthetic bars |
 | `src/fxtrade/features/indicators.py` | causal GPU indicator primitives (SMA/EMA/RSI/MACD/Bollinger/Stochastic/ADX/ATR/ROC) |
-| `src/fxtrade/features/{technical,price_action,market_structure,volatility}.py` | Expert A/B/H/E feature blocks (23 + 15 + 22 + 13 = 73 causal features) |
-| `src/fxtrade/features/feature_pipeline.py` | assembles the 73-feature `(T, F)` float32 tensor per timeframe on CUDA, finite-checked |
+| `src/fxtrade/features/ohlcv.py` | primary input block: 11 causal, scale-free OHLCV features (no mandatory indicators) |
+| `src/fxtrade/features/{technical,price_action,market_structure,volatility}.py` | optional legacy indicator feature blocks (23 + 15 + 22 + 13 = 73 causal features) |
+| `src/fxtrade/features/ohlcv.py` | primary input block: 11 causal, scale-free OHLCV candle features (returns, open/high/low relative, body/wicks, range, volume) |
+| `src/fxtrade/features/feature_pipeline.py` | assembles the `(T, F)` float32 tensor per timeframe on CUDA, finite-checked; default block is `ohlcv` only, legacy 73-feature indicator blocks remain optional |
 | `src/fxtrade/mtf/store.py` | `TimeframeStore` (GPU features, availability timestamps, searchsorted as-of index, window gather) and `MultiTimeframeStore` |
 | `src/fxtrade/mtf/dataset.py` | `prepare_mtf_dataset`: train-only normalisation, chronological 70/15/15 splits with embargo, valid anchor sets, synchronized batch gathering |
 | `configs/mtf_default.yaml` | MTF universe, timeframes, initial lookbacks (1m 2048, 5m 1024, 15m 512, 1h 512, 4h 256, 1d 128), horizons, splits |
@@ -570,8 +584,8 @@ with two extra heads per anchor:
   estimate (the "where to place TP and SL" signal).
 
 The test script also simulates an after-cost rule: `EV_d = p(TP)Â·TP âˆ’ p(SL)Â·SL âˆ’ cost` with a flat
-round-trip cost of **1.2 bps** (0.6 bps/leg); BUY if `EV_long > 0` and it is the larger EV, SELL if
-`EV_short > 0` and larger, else HOLD. Timeout exits are paid at the actual horizon-close return in
+round-trip cost of **1.2 bps** (0.6 bps/leg); the binary rule selects BUY if `EV_long >= EV_short`,
+otherwise SELL (no HOLD and no positive-EV threshold; negative selected EV is reported). Timeout exits are paid at the actual horizon-close return in
 the P&L simulation (the EV rule itself assumes 0 gross bps for timeouts â€” a documented
 approximation).
 
@@ -678,7 +692,7 @@ as the YAML files named in older notes:
 | script | default config / checkpoint | effect |
 |---|---|---|
 | `step1_download_data.py` | pairs from `mtf_default.yaml`; base streams 1s/1m/1h; `--pairs`, `--force` | downloads base streams, rebuilds **all nine** derived intervals (`5s 10s 30s 5m 10m 15m 30m 4h 1d`) with `force=True`, then exits with an error if any of the 9 interval parquets is missing for any pair |
-| `step2_train_validate.py` | `configs/mtf_1m_multi.yaml` (pooled 8 pairs, 1m, d_model 64, 2 layers, expert hidden 64, 20 epochs, 2M samples/epoch, binary SELL/BUY, Â±12 bps TP/SL as down-weighted auxiliary heads 0.2/0.02), written to `configs/mtf_1m_multi` paths in that YAML | applies a block of **hardcoded Python constants** (`PAIRS`, `TIMEFRAME`, `INPUT_CANDLES`, `OUTPUT_CANDLES`, model sizes, loss weights, `TP_BPS/SL_BPS`, `DIRECTION_INCLUDE_HOLD`, â€¦) on top of the loaded YAML via `_apply_top_settings`, so the effective config can differ from the YAML. `--config`, `--pair`, `--pairs`, `--epochs`, `--samples-per-epoch`, `--eval-samples`, `--set` override only specific things. Checkpoints land in `checkpoints/mtf_1m_multi/`. |
+| `step2_train_validate.py` | `configs/mtf_1m_multi.yaml` (pooled 8 pairs, 1m, d_model 64, 2 layers, expert hidden 64, 20 epochs, 2M samples/epoch, binary SELL/BUY, Â±12 bps TP/SL as down-weighted auxiliary heads 0.2/0.02), written to `configs/mtf_1m_multi` paths in that YAML | applies a block of **hardcoded Python constants** (`PAIRS`, `TIMEFRAME`, `INPUT_CANDLES`, `OUTPUT_CANDLES`, model sizes, loss weights, `TP_BPS/SL_BPS`, â€¦) on top of the loaded YAML via `_apply_top_settings`, so the effective config can differ from the YAML. `--config`, `--pair`, `--pairs`, `--epochs`, `--samples-per-epoch`, `--eval-samples`, `--set` override only specific things. Checkpoints land in `checkpoints/mtf_1m_multi/`. |
 | `step3_test.py` | `checkpoints/mtf_1m_multi/best.pt` â†’ `artifacts/mtf/test` (defaults from checkpoint/pairs) | prints only "samples used" and "overall accuracy"; writes full metrics + a `verdict` (point/interval/direction/trade labels) to `results.json`. `--checkpoint`, `--pairs`, `--test-samples`, `--batch-size`, `--seed` override. |
 | `mtf_5s` run | obtained by `step2_train_validate.py --config configs/mtf_5s.yaml` (after editing its constants if you want 5s) and `step3_test.py --checkpoint checkpoints/mtf_5s/best.pt` | 5s triple-barrier config: 5s/10s/30s/1m/5m/15m, TP/SL Â±4 bps over 180Ã—5s (15 min), cost 1.2 bps, direction horizon 60 (5 min), 12 epochs, 16k/epoch, eval 4096, test 8192, baselines 65536, embargo 0.5 d |
 

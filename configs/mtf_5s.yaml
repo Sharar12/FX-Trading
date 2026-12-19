@@ -20,7 +20,7 @@ mtf:
     5m: 256
     15m: 128
   anchor: 5s
-  feature_blocks: [technical, price_action, market_structure, volatility]
+  feature_blocks: [ohlcv]
   normalization_clip: 8.0
   splits:
     train: 0.70
@@ -66,7 +66,7 @@ mtf:
     pinball_weight: 1.0
     direction_weight: 1.0
     gate_entropy_weight: 0.01
-    # Anchor-timeframe direction label: 60 x 5s = 5 min, dead zone = 1.2 bps.
+    # Anchor-timeframe binary SELL/BUY direction label: 60 x 5s = 5 min; cost 1.2 bps for EV reporting.
     direction_horizon: 60
     direction_cost_bps: 1.2
 

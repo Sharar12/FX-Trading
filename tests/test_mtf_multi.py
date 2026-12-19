@@ -119,7 +119,7 @@ class TestMultiPairDataset(unittest.TestCase):
         batch = ds.gather_batch(test_anchors)
         self.assertTrue(bool((batch["pair_id"][:n0] == 0).all()))
         self.assertTrue(bool((batch["pair_id"][n0:] == 1).all()))
-        self.assertEqual(tuple(batch["windows"]["1m"].shape), (int(test_anchors.numel()), 8, 73))
+        self.assertEqual(tuple(batch["windows"]["1m"].shape), (int(test_anchors.numel()), 8, 11))
         w0, _, tau0 = d0.store.gather_sample(d0.split_anchors["test"])
         self.assertTrue(torch.equal(batch["windows"]["1m"][:n0], w0["1m"]))
         self.assertTrue(torch.equal(batch["tau"][:n0], tau0))
@@ -158,7 +158,6 @@ class TestPooledEvaluation(unittest.TestCase):
                     "pinball_weight": 0.1,
                     "direction_weight": 3.0,
                     "gate_entropy_weight": 0.01,
-                    "direction_include_hold": False,
                     "direction_horizon": 3,
                     "direction_cost_bps": 1.2,
                     "direction_class_weights": [1.0, 1.0],

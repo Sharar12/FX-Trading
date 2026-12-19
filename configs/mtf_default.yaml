@@ -24,7 +24,9 @@ mtf:
     1d: 128
   # Decision clock used to sample synchronized multi-timeframe snapshots.
   anchor: 1m
-  feature_blocks: [technical, price_action, market_structure, volatility]
+  # Primary input: normalised OHLCV candles only (learned patterns, no
+  # mandatory technical-indicator blocks). Legacy blocks remain optional.
+  feature_blocks: [ohlcv]
   normalization_clip: 8.0
   # Chronological split fractions of the anchor decision clock.
   splits:
@@ -55,6 +57,7 @@ mtf:
     dropout: 0.1
     tokens_per_tf: 32       # 32 patches per timeframe -> 192 joint tokens
     expert_hidden: 128
+    n_experts: 7            # learned pattern experts (no hardcoded identities)
 
   # ------------------------------------------------------------------
   # Train / validation protocol for step2_train_validate.py
@@ -76,15 +79,18 @@ mtf:
     min_epochs: 2
     amp: true
     log_every_steps: 25
+    # Print live train/validation progress every N seconds (0 = off).
+    progress_every_seconds: 5.0
     # Forecast quantiles (increasing) for pinball loss and interval coverage.
     quantiles: [0.1, 0.5, 0.9]
     pinball_weight: 1.0
     direction_weight: 1.0
     gate_entropy_weight: 0.01
-    # SELL/HOLD/BUY direction labels on the anchor timeframe: horizon in
-    # anchor candles and dead zone = round-trip cost in bps (2 x 0.6 bps).
+    # Binary SELL/BUY direction labels on the anchor timeframe: horizon in
+    # anchor candles (1m) and transaction cost in bps used for EV reporting.
     direction_horizon: 12
     direction_cost_bps: 1.2
+    direction_class_weights: [1.0, 1.0]
 
   output:
     run_dir: artifacts/mtf/train_val

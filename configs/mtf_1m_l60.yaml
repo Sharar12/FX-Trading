@@ -19,7 +19,7 @@ mtf:
   lookbacks:
     1m: 2048
   anchor: 1m
-  feature_blocks: [technical, price_action, market_structure, volatility]
+  feature_blocks: [ohlcv]
   normalization_clip: 8.0
   splits:
     train: 0.70
@@ -65,7 +65,6 @@ mtf:
     gate_entropy_weight: 0.01
     # Binary SELL/BUY sign of the 60 x 1m = 1h forward return (no HOLD class).
     direction_horizon: 60
-    direction_include_hold: false
     direction_cost_bps: 1.2
 
   # TP/SL triple-barrier trade heads on the 1m timeframe.

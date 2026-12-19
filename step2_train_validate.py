@@ -16,10 +16,10 @@ What it does
 3. Creates a randomly initialized custom MultiTimeframeTransformer:
    patch tokenizer per timeframe -> cross-timeframe Transformer encoder ->
    shared representation -> pair embedding + causal UTC session features ->
-   7 methodology-specific experts (A technical, B price action/structure,
-   C trend/momentum, D mean reversion, E volatility/risk, F statistical/ML,
-   H regime) -> learned softmax gate (trainable MoE) -> per-timeframe
-   P10/P50/P90 quantile heads + SELL/BUY direction head + TP/SL trade heads.
+   7 learned pattern experts (no hardcoded indicator identities) -> learned
+   softmax gate (trainable MoE) -> per-timeframe P10/P50/P90 quantile heads
+   + binary SELL/BUY direction head + TP/SL trade heads. Inputs are normalised
+   OHLCV candles only (configs set feature_blocks: [ohlcv]).
    No pretrained weights, GPU only.
 4. Trains on the pooled chronological training split only; after every epoch it
    evaluates on a fixed subset of the pooled chronological validation split.
@@ -74,7 +74,7 @@ OUTPUT_CANDLES = 60              # forecast / direction / TP-SL horizon in TIMEF
 # ---- Training size / schedule ----------------------------------------------
 EPOCHS = 20                      # max epochs (patience 4 stops early once val loss stops improving)
 SAMPLES_PER_EPOCH = 2_000_000    # pooled anchors sampled per epoch across all pairs
-BATCH_SIZE = 2048                # training batch size (steps/epoch shown in table)
+BATCH_SIZE = 16384                # training batch size (steps/epoch shown in table)
 EVAL_SAMPLES = 500_000           # validation anchors evaluated each epoch (capped = FULL pooled val split)
 EVAL_BATCH_SIZE = 64             # validation batch size
 SEED = 1337                      # random seed
@@ -88,6 +88,7 @@ MIN_LR_FRAC = 0.05
 AMP = True                       # bfloat16 autocast on GPU
 EARLY_STOPPING_PATIENCE = 4      # stop after 4 consecutive epochs without val-loss improvement
 MIN_EPOCHS = 2
+LIVE_PROGRESS_SECONDS = 5.0      # print live train/val progress every N seconds (0 = off)
 
 # ---- Anti-crash / GPU safety ------------------------------------------------
 AUTO_BATCH_FALLBACK = True       # on CUDA OOM: halve batch size and retry same batch
@@ -119,11 +120,8 @@ DIRECTION_WEIGHT = 3.0
 GATE_ENTROPY_WEIGHT = 0.01
 
 # ---- Direction accuracy experiments -----------------------------------------
-# False = binary SELL/BUY (HOLD class removed, sign of OUTPUT_CANDLES return).
-# True  = 3-class SELL/HOLD/BUY with the +/- direction_cost_bps dead zone.
-DIRECTION_INCLUDE_HOLD = False
-# Class weights for direction cross-entropy: [SELL, BUY] for binary (2 values),
-# or [SELL, HOLD, BUY] (3 values) when DIRECTION_INCLUDE_HOLD = True.
+# Decision is binary SELL/BUY only (no HOLD class, no dead zone).
+# Class weights for direction cross-entropy: [SELL, BUY].
 DIRECTION_CLASS_WEIGHTS = [1.0, 1.0]
 # Resample each epoch's training anchors to equal counts per direction class.
 BALANCED_DIRECTION_SAMPLING = False
@@ -140,6 +138,7 @@ def _apply_top_settings(cfg) -> None:
     put("mtf.timeframes", [TIMEFRAME])
     put("mtf.anchor", TIMEFRAME)
     put("mtf.lookbacks." + TIMEFRAME, INPUT_CANDLES)
+    put("mtf.feature_blocks", ["ohlcv"])
     put("mtf.forecast_horizons." + TIMEFRAME, [OUTPUT_CANDLES])
 
     put("mtf.model.d_model", D_MODEL)
@@ -164,13 +163,13 @@ def _apply_top_settings(cfg) -> None:
     put("mtf.train.amp", AMP)
     put("mtf.train.early_stopping_patience", EARLY_STOPPING_PATIENCE)
     put("mtf.train.min_epochs", MIN_EPOCHS)
+    put("mtf.train.progress_every_seconds", LIVE_PROGRESS_SECONDS)
     put("mtf.train.auto_batch_fallback", AUTO_BATCH_FALLBACK)
     put("mtf.train.min_batch_size", MIN_BATCH_SIZE)
     put("mtf.train.skip_nonfinite", SKIP_NONFINITE_BATCHES)
     put("mtf.train.direction_horizon", OUTPUT_CANDLES)
     put("mtf.train.pinball_weight", PINBALL_WEIGHT)
     put("mtf.train.direction_weight", DIRECTION_WEIGHT)
-    put("mtf.train.direction_include_hold", DIRECTION_INCLUDE_HOLD)
     put("mtf.train.direction_class_weights", list(DIRECTION_CLASS_WEIGHTS))
     put("mtf.train.balanced_direction_sampling", BALANCED_DIRECTION_SAMPLING)
     put("mtf.train.gate_entropy_weight", GATE_ENTROPY_WEIGHT)
@@ -221,9 +220,9 @@ def main(argv: list[str] | None = None) -> None:
     print(f"timeframes : {', '.join(str(t) for t in cfg.mtf.timeframes)}  (anchor {cfg.mtf.anchor})")
     print(f"model      : d_model={D_MODEL} layers={N_LAYERS} heads={N_HEADS} ff={FF_DIM} "
           f"tokens={TOKENS_PER_TF} pair_emb={'on' if len(pairs) > 1 else 'off'} session={USE_SESSION_FEATURES}")
-    dir_names = ["SELL", "HOLD", "BUY"] if DIRECTION_INCLUDE_HOLD else ["SELL", "BUY"]
-    print(f"direction  : {' / '.join(dir_names)} ({len(dir_names)} classes"
-          f"{', cost dead zone' if DIRECTION_INCLUDE_HOLD else ', HOLD removed, no dead zone'}; horizon {OUTPUT_CANDLES} candles)")
+    dir_names = ["SELL", "BUY"]
+    print(f"direction  : {' / '.join(dir_names)} (2 classes, binary decision only; "
+          f"horizon {OUTPUT_CANDLES} candles)")
     print(f"loss       : direction={DIRECTION_WEIGHT} pinball={PINBALL_WEIGHT} "
           f"trade_outcome={TRADE_OUTCOME_WEIGHT} trade_level={TRADE_LEVEL_WEIGHT} "
           f"gate_entropy={GATE_ENTROPY_WEIGHT}")

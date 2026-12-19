@@ -8,7 +8,8 @@ from typing import Any, Mapping, Sequence
 import torch
 import torch.nn.functional as F
 
-from .labels import DIRECTION_CLASSES, HOLD, direction_class_names, direction_labels, forward_returns_bps
+from .decision import ACTION_SELL, select_direction_action
+from .labels import direction_class_names, direction_labels, forward_returns_bps
 from .trade import (
     LONG,
     SHORT,
@@ -38,20 +39,20 @@ def training_settings(cfg) -> dict:
     qs = [float(q) for q in t.get("quantiles", [0.1, 0.5, 0.9])]
     if len(qs) != 3 or not (qs[0] < qs[1] < qs[2]):
         raise ValueError(f"mtf.train.quantiles must be 3 strictly increasing values, got {qs}")
-    include_hold = bool(t.get("direction_include_hold", True))
-    n_classes = 3 if include_hold else 2
+    n_classes = 2  # SELL / BUY only; HOLD is not a supported class
     cw = [float(w) for w in t.get("direction_class_weights", [1.0] * n_classes)]
     if len(cw) != n_classes or any(w < 0.0 for w in cw) or sum(cw) <= 0.0:
         raise ValueError(
             f"mtf.train.direction_class_weights must be {n_classes} non-negative weights "
-            f"(direction_include_hold={include_hold}), got {cw}"
+            f"[SELL, BUY], got {cw}"
         )
+    if bool(t.get("direction_include_hold", False)):
+        raise ValueError("mtf.train.direction_include_hold is not supported: there is no HOLD class")
     return {
         "quantiles": qs,
         "pinball_weight": float(t.get("pinball_weight", 1.0)),
         "direction_weight": float(t.get("direction_weight", 1.0)),
         "direction_class_weights": cw,
-        "direction_include_hold": include_hold,
         "direction_classes": n_classes,
         "balanced_direction_sampling": bool(t.get("balanced_direction_sampling", False)),
         "gate_entropy_weight": float(t.get("gate_entropy_weight", 0.01)),
@@ -87,7 +88,6 @@ def training_label_baselines(ds, cfg, *, n_anchors: int | None = None) -> dict:
     tcfg = cfg.mtf.train
     s = training_settings(cfg)
     tset = trade_settings(cfg)
-    include_hold = bool(s["direction_include_hold"])
     n_classes = int(s["direction_classes"])
     qs = s["quantiles"]
     dev = ds.device
@@ -111,9 +111,7 @@ def training_label_baselines(ds, cfg, *, n_anchors: int | None = None) -> dict:
             rets = lab["labels"][tf]
             ok = lab["valid"][tf]
             if tf == anchor:
-                dl = direction_labels(
-                    rets[:, h_idx].float(), s["direction_cost_bps"], include_hold=include_hold
-                )
+                dl = direction_labels(rets[:, h_idx].float(), s["direction_cost_bps"])
                 dv = ok[:, h_idx]
                 if dv.any():
                     dir_counts += torch.bincount(dl[dv], minlength=n_classes).to(torch.float64)
@@ -158,7 +156,7 @@ def training_label_baselines(ds, cfg, *, n_anchors: int | None = None) -> dict:
     return {
         "clim_quantiles": clim_q,
         "direction_prior": prior,
-        "direction_class_names": direction_class_names(include_hold),
+        "direction_class_names": direction_class_names(),
         "n_anchors": int(anchors.numel()),
         "direction_n": int(dir_total),
         "trade_prior": trade_prior,
@@ -197,7 +195,6 @@ def compute_losses(model_out: dict, batch: dict, cfg, horizons: Mapping[str, Seq
     d_labels = direction_labels(
         batch["labels"][anchor][:, h_idx].float(),
         s["direction_cost_bps"],
-        include_hold=bool(s["direction_include_hold"]),
     )
     logits = model_out["direction_logits"].float()
     if d_valid.any():
@@ -377,13 +374,11 @@ def _direction_metrics(
     labels: torch.Tensor,
     valid: torch.Tensor,
     prior: torch.Tensor | None = None,
-    *,
-    include_hold: bool = True,
 ) -> dict:
     m = valid.bool()
     if not m.any():
         return {}
-    names = direction_class_names(include_hold)
+    names = direction_class_names()
     n_classes = len(names)
     z = logits[m].float()
     y = labels[m].long()
@@ -420,11 +415,7 @@ def _direction_metrics(
     roc_ovr = {
         names[k]: _binary_roc_auc(p[:, k], (y == k).long()) for k in range(n_classes)
     }
-    if n_classes == 2:
-        roc_auc = roc_ovr[names[1]]
-    else:
-        valid_aucs = [v for v in roc_ovr.values() if v is not None]
-        roc_auc = (sum(valid_aucs) / len(valid_aucs)) if valid_aucs else None
+    roc_auc = roc_ovr[names[1]]
     out = {
         "n": n_all,
         "n_classes": n_classes,
@@ -437,7 +428,6 @@ def _direction_metrics(
         "brier": float(brier.item()),
         "log_loss": float(nll.item()),
         "ece_15bin": ece,
-        "baseline_always_hold_accuracy": float((y == HOLD).float().mean().item()) if include_hold else 0.0,
         "baseline_majority_accuracy": float(max(support) / max(n_all, 1)),
         "class_support": dict(zip(names, support)),
         "class_support_pct": {k: 100.0 * s / max(n_all, 1) for k, s in zip(names, support)},
@@ -457,11 +447,7 @@ def _direction_metrics(
             names[k]: _binary_roc_auc(pr[k].expand(n_all), (y == k).long())
             for k in range(n_classes)
         }
-        if n_classes == 2:
-            prior_auc = prior_ovr[names[1]]
-        else:
-            pv = [v for v in prior_ovr.values() if v is not None]
-            prior_auc = (sum(pv) / len(pv)) if pv else None
+        prior_auc = prior_ovr[names[1]]
         out.update({
             "train_class_prior": dict(zip(names, [float(v) for v in pr])),
             "train_majority_class": names[prior_pred],
@@ -555,7 +541,7 @@ def _trade_direction_stats(
 def _policy_stats(action: torch.Tensor, outcomes: torch.Tensor, returns_bps: torch.Tensor, cost_bps: float) -> dict:
     """Simulate a trade policy on realised outcomes.
 
-    ``action`` (M,) is +1 BUY (long), -1 SELL (short), 0 HOLD; ``outcomes`` and
+    ``action`` (M,) is +1 BUY (long), -1 SELL (short); ``outcomes`` and
     ``returns_bps`` are ``(M, 2)`` long/short columns.  Net return subtracts
     ``cost_bps`` from every executed trade (timeout returns are real close-to-
     close returns, not zero).
@@ -678,22 +664,27 @@ def _trade_metrics(
     accs = [out[n]["accuracy_resolved"] for n in ("LONG", "SHORT") if out[n]["accuracy_resolved"] is not None]
     out["resolved_accuracy_mean"] = float(sum(accs) / len(accs)) if accs else None
 
-    # Decision rule: expected net value per direction assuming timeout exits at
-    # zero gross P&L; trade only when the better direction has positive EV.
+    # Decision rule: compare expected net value per direction.  Every anchor
+    # gets BUY or SELL: BUY when EV_long >= EV_short, SELL when EV_short > EV_long.
+    # Both expected values may be negative; the higher one is still selected.
     ev = probs[..., TP] * float(tp_bps) - probs[..., SL] * float(sl_bps) - float(cost_bps)  # (M, 2)
-    best = ev.argmax(dim=-1)
-    best_ev = ev.gather(1, best[:, None]).squeeze(1)
-    one = torch.ones_like(best)
-    zero = torch.zeros_like(best)
-    long_best = best == LONG
-    action = torch.where(best_ev > 0.0, torch.where(long_best, one, -one), zero)
+    action = select_direction_action(ev[:, LONG], ev[:, SHORT])
+    best = (action == ACTION_SELL).long()
+    best_ev = ev[torch.arange(m, device=action.device), best]
+    neg_ev = best_ev < 0.0
+    both_neg = (ev[:, LONG] < 0.0) & (ev[:, SHORT] < 0.0)
     pol = _policy_stats(action, y, rets, cost_bps)
     pol["rule"] = (
-        "BUY if EV_long > 0 and EV_long >= EV_short; SELL if EV_short > 0 and EV_short > EV_long; "
-        "else HOLD. EV_d = p(TP)*tp_bps - p(SL)*sl_bps - cost_bps (timeout exit assumed 0 gross bps)."
+        "BUY if EV_long >= EV_short; SELL if EV_short > EV_long. No HOLD and no positive-EV "
+        "threshold; negative selected EV is reported. EV_d = p(TP)*tp_bps - p(SL)*sl_bps - cost_bps "
+        "(timeout exit assumed 0 gross bps)."
     )
+    pol["selected_ev_bps_mean"] = float(best_ev.mean().item())
+    pol["selected_negative_ev_count"] = int(neg_ev.sum().item())
+    pol["selected_negative_ev_share"] = float(neg_ev.float().mean().item())
+    pol["both_negative_ev_share"] = float(both_neg.float().mean().item())
     out["policy"] = pol
-    always_on = _policy_stats(torch.where(long_best, one, -one), y, rets, cost_bps)
+    always_on = _policy_stats(action, y, rets, cost_bps)
     always_on["rule"] = "Trade the higher-EV direction at every anchor regardless of the sign of EV."
     out["always_on_best_direction"] = always_on
     out["baselines"] = {
@@ -717,6 +708,8 @@ def evaluate_dataset(
     seed: int | None = None,
     batch_size: int | None = None,
     verbose: bool = False,
+    progress_every_seconds: float = 0.0,
+    progress_label: str = "eval",
 ) -> dict:
     """Evaluate ``model`` on a deterministic sample of valid ``split`` anchors.
 
@@ -724,8 +717,7 @@ def evaluate_dataset(
     """
     tcfg = cfg.mtf.train
     s = training_settings(cfg)
-    include_hold = bool(s["direction_include_hold"])
-    dir_names = direction_class_names(include_hold)
+    dir_names = direction_class_names()
     qs = s["quantiles"]
     n = int(n_samples if n_samples is not None else tcfg.get("eval_samples", 4096))
     seed = int(seed if seed is not None else int(cfg.research.get("seed", 1337)))
@@ -758,6 +750,9 @@ def evaluate_dataset(
     gate_sum = torch.zeros(model.n_experts, device=device, dtype=torch.float32)
     gate_entropy_sum = torch.zeros((), device=device, dtype=torch.float32)
     seen = 0
+    n_eval_anchors = int(anchors.numel())
+    t_eval0 = __import__("time").time()
+    last_progress = t_eval0
 
     for chunk in anchors.split(bs):
         batch = ds.gather_batch(chunk)
@@ -783,7 +778,6 @@ def evaluate_dataset(
         dl = direction_labels(
             batch["labels"][anchor][:, h_idx].float(),
             s["direction_cost_bps"],
-            include_hold=include_hold,
         )
         dir_labels_l.append(dl)
         dir_valid_l.append(batch["valid"][anchor][:, h_idx])
@@ -805,6 +799,20 @@ def evaluate_dataset(
         gate = out["gate"].float()
         gate_sum += gate.sum(dim=0)
         gate_entropy_sum += (-(gate.clamp_min(1e-9) * gate.clamp_min(1e-9).log()).sum(dim=-1)).sum()
+
+        if progress_every_seconds > 0:
+            now = __import__("time").time()
+            if now - last_progress >= progress_every_seconds:
+                last_progress = now
+                elapsed = now - t_eval0
+                sps = seen / max(elapsed, 1e-9)
+                eta = (n_eval_anchors - seen) / max(sps, 1e-9)
+                print(
+                    f"[{progress_label}] {seen / max(n_eval_anchors, 1) * 100:5.1f}% "
+                    f"| {seen:,}/{n_eval_anchors:,} samples | loss {loss_acc['total'] / max(seen, 1):.4f} "
+                    f"| {sps:,.0f} samp/s | elapsed {int(elapsed)}s | eta {int(round(eta))}s",
+                    flush=True,
+                )
 
     n_seen = max(seen, 1)
     split_sizes = {k: int(v.numel()) for k, v in ds.split_anchors.items()}
@@ -897,12 +905,11 @@ def evaluate_dataset(
     dir_meta = {
         "anchor_timeframe": anchor,
         "horizon_candles": int(dh),
-        "dead_zone_bps": float(s["direction_cost_bps"]) if include_hold else 0.0,
-        "include_hold": include_hold,
+        "direction_cost_bps": float(s["direction_cost_bps"]),
         "quantiles": qs,
     }
     d_metrics = _direction_metrics(
-        d_logits, d_labels, d_valid, prior=direction_prior, include_hold=include_hold
+        d_logits, d_labels, d_valid, prior=direction_prior
     )
     d_metrics.update(dir_meta)
     per_pair: dict[str, dict] = {}
@@ -911,7 +918,7 @@ def evaluate_dataset(
         if not bool(pm.any().item()):
             continue
         pm_info = _direction_metrics(
-            d_logits[pm], d_labels[pm], d_valid[pm], prior=direction_prior, include_hold=include_hold
+            d_logits[pm], d_labels[pm], d_valid[pm], prior=direction_prior
         )
         if pm_info:
             per_pair[pname] = {
@@ -975,7 +982,7 @@ def evaluate_dataset(
     if n_no > 0:
         no_dir = _direction_metrics(
             d_logits[no_mask_all], d_labels[no_mask_all], d_valid[no_mask_all],
-            prior=direction_prior, include_hold=include_hold,
+            prior=direction_prior,
         )
         if no_dir:
             no_dir.update(dir_meta)

@@ -22,7 +22,7 @@ mtf:
   lookbacks:
     1m: 2048
   anchor: 1m
-  feature_blocks: [technical, price_action, market_structure, volatility]
+  feature_blocks: [ohlcv]
   normalization_clip: 8.0
   splits:
     train: 0.70
@@ -41,6 +41,7 @@ mtf:
     dropout: 0.2
     tokens_per_tf: 32
     expert_hidden: 64
+    n_experts: 7
     # Pair embeddings are created automatically when pairs > 1; session adds
     # causal UTC time-of-day / weekday features from the decision timestamp.
     use_session_features: true
@@ -73,7 +74,6 @@ mtf:
     gate_entropy_weight: 0.01
     # Binary SELL/BUY sign of the 60 x 1m = 1h forward return (no HOLD class).
     direction_horizon: 60
-    direction_include_hold: false
     direction_cost_bps: 1.2
     direction_class_weights: [1.0, 1.0]
     balanced_direction_sampling: false

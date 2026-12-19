@@ -1,4 +1,4 @@
- r"""STEP 3 of 3 - click Run in PyCharm: evaluate the pooled multi-pair 1m model on test.
+r"""STEP 3 of 3 - click Run in PyCharm: evaluate the pooled multi-pair 1m model on test.
 
 What it does
 ------------
@@ -87,7 +87,7 @@ def build_verdict(metrics: dict) -> dict:
     gain_pp = acc_pct - prior_acc_pct
     brier_imp_pct = 100.0 * float(dm.get("brier_improvement_vs_prior") or 0.0)
     ll_imp_pct = 100.0 * float(dm.get("log_loss_improvement_vs_prior") or 0.0)
-    dir_names = [str(n) for n in (dm.get("class_names") or ["SELL", "HOLD", "BUY"])]
+    dir_names = [str(n) for n in (dm.get("class_names") or ["SELL", "BUY"])]
     n_dir = max(int(dm.get("n_classes") or len(dir_names)), 1)
     dir_task = "/".join(dir_names)
     chance_pct = 100.0 / float(n_dir)
@@ -96,7 +96,6 @@ def build_verdict(metrics: dict) -> dict:
         f"{name} {100.0 * float((dm.get('predicted_counts') or {}).get(name, 0)) / max(int(dm.get('n') or 0), 1):.2f}%"
         for name in dir_names
     )
-    hold_share = float(pred_pct_map.get("HOLD", 0.0))
     buy_recall = next(
         (100.0 * float(c.get("recall", 0.0)) for c in dm.get("per_class", []) if c.get("class") == "BUY"),
         0.0,
@@ -198,12 +197,14 @@ def build_verdict(metrics: dict) -> dict:
     total_net = pol.get("total_net_bps")
     pf = pol.get("profit_factor")
     be_pct = 100.0 * float(tm.get("breakeven_win_rate_after_cost", 0.0) or 0.0)
+    neg_ev_n = int(pol.get("selected_negative_ev_count", 0) or 0)
+    neg_ev_share = 100.0 * float(pol.get("selected_negative_ev_share", 0.0) or 0.0)
     if not tm or n_trades == 0:
         trade_label = "NO_TRADES"
         trade_line = (
             f"TP/SL trade head (TP +{t_tp:.1f} / SL -{t_sl:.1f} bps over {t_h} {t_anchor} candles, "
-            f"cost {t_cost:.1f} bps): the EV>0 rule selected 0 trades on this test sample, "
-            f"so there is no after-cost trade evidence."
+            f"cost {t_cost:.1f} bps): the binary BUY/SELL rule selected no trades on this test "
+            f"sample, so there is no after-cost trade evidence."
         )
     elif avg_net is not None and float(avg_net) <= 0.0:
         trade_label = "NO_EDGE_AFTER_COST"
@@ -213,7 +214,8 @@ def build_verdict(metrics: dict) -> dict:
             f"{n_long:,} BUY / {n_short:,} SELL); TP-first win rate {_num_or_na(win_pct, 2)}% "
             f"(resolved-only {_num_or_na(res_win_pct, 2)}%), average net {float(avg_net):+.3f} bps/trade, "
             f"total {float(total_net):+.1f} bps - NO edge after costs "
-            f"(breakeven win rate for this bracket ~{be_pct:.1f}%)."
+            f"(breakeven win rate for this bracket ~{be_pct:.1f}%); selected direction had "
+            f"negative EV on {neg_ev_n:,} anchors ({neg_ev_share:.2f}%)."
         )
     elif n_trades < 30:
         trade_label = "INCONCLUSIVE"
@@ -228,7 +230,8 @@ def build_verdict(metrics: dict) -> dict:
             f"cost {t_cost:.1f} bps): {n_trades:,} trades selected ({trade_share_pct:.2f}% of anchors); "
             f"TP-first win rate {_num_or_na(win_pct, 2)}% (resolved-only {_num_or_na(res_win_pct, 2)}%), "
             f"average net {float(avg_net):+.3f} bps/trade, profit factor {_num_or_na(pf, 3)} - positive on "
-            f"this test sample (one pair / one seed; not yet a robust or live-trading claim)."
+            f"this test sample (one pair / one seed; not yet a robust or live-trading claim); "
+            f"selected direction had negative EV on {neg_ev_n:,} anchors ({neg_ev_share:.2f}%)."
         )
 
     no = metrics.get("non_overlap") or {}
@@ -276,7 +279,7 @@ def build_verdict(metrics: dict) -> dict:
         "headline": (
             (
                 "Pipeline verified end-to-end; on this test sample the model shows no material edge over "
-                "naive baselines and its TP/SL trade rule selected 0 trades after costs, so there is no "
+                "naive baselines and its TP/SL trade rule selected no trades, so there is no "
                 "after-cost trade evidence."
                 if trade_label == "NO_TRADES"
                 else "Pipeline verified end-to-end; on this test sample the model shows no material edge over "
@@ -319,7 +322,6 @@ def build_verdict(metrics: dict) -> dict:
             "brier_improvement_vs_prior_pct": brier_imp_pct,
             "log_loss_improvement_vs_prior_pct": ll_imp_pct,
             "predicted_share_pct": {name: float((pred_pct_map.get(name) or 0.0)) for name in dir_names},
-            "hold_prediction_share_pct": hold_share,
             "buy_recall_pct": buy_recall,
         },
         "non_overlap": {
@@ -343,6 +345,9 @@ def build_verdict(metrics: dict) -> dict:
             "total_net_bps": None if total_net is None else float(total_net),
             "profit_factor": None if pf is None else float(pf),
             "breakeven_win_rate_pct": be_pct,
+            "selected_negative_ev_count": neg_ev_n,
+            "selected_negative_ev_share_pct": neg_ev_share,
+            "selected_ev_bps_mean": pol.get("selected_ev_bps_mean"),
             "tp_bps": t_tp,
             "sl_bps": t_sl,
             "cost_bps": t_cost,

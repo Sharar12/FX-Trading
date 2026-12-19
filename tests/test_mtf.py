@@ -106,8 +106,8 @@ class TestPrepareMTFIntegration(unittest.TestCase):
         for split in ("train", "val", "test"):
             self.assertGreater(int(ds.split_anchors[split].numel()), 100)
         for tf, s in ds.store.timeframes.items():
-            self.assertEqual(s.n_features, 73)
-            self.assertEqual(tuple(s.X.shape), (s.rows, 73))
+            self.assertEqual(s.n_features, 11)
+            self.assertEqual(tuple(s.X.shape), (s.rows, 11))
             self.assertTrue(torch.isfinite(s.X).all())
             self.assertTrue(bool((s.avail[1:] > s.avail[:-1]).all()))
             # training-only normalisation rows
@@ -133,7 +133,7 @@ class TestPrepareMTFIntegration(unittest.TestCase):
         b = ds.get_batch("val", 8, torch.Generator(device=tau.device).manual_seed(0))
         for tf, w in b["windows"].items():
             s = ds.store.timeframes[tf]
-            self.assertEqual(tuple(w.shape), (8, ds.lookbacks[tf], 73))
+            self.assertEqual(tuple(w.shape), (8, ds.lookbacks[tf], 11))
             self.assertTrue(torch.isfinite(w).all())
             self.assertTrue((s.avail[b["asof"][tf]] <= b["tau"]).all())
             nxt = b["asof"][tf] + 1

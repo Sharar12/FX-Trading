@@ -16,14 +16,23 @@ import torch  # noqa: E402
 
 from fxtrade.env import require_cuda  # noqa: E402
 from fxtrade.features import DEFAULT_BLOCKS, extract_timeframe_features  # noqa: E402
-from fxtrade.mtf.labels import BUY, HOLD, SELL, direction_labels, forward_returns_bps  # noqa: E402
+from fxtrade.mtf.labels import BUY, SELL, direction_class_names, direction_labels, forward_returns_bps  # noqa: E402
+from fxtrade.mtf.decision import (  # noqa: E402
+    ACTION_BUY,
+    ACTION_SELL,
+    direction_from_logits,
+    select_direction_action,
+)
 from fxtrade.mtf.evaluation import (  # noqa: E402
     _binary_roc_auc,
     _direction_metrics,
     _policy_stats,
     _quantile_stats,
     _trade_metrics,
+    compute_losses,
 )
+from fxtrade.config import Config  # noqa: E402
+from fxtrade.mtf.store import TimeframeStore  # noqa: E402
 from fxtrade.mtf.model import MultiTimeframeTransformer  # noqa: E402
 from fxtrade.mtf.trade import (  # noqa: E402
     LONG,
@@ -31,6 +40,7 @@ from fxtrade.mtf.trade import (  # noqa: E402
     SL,
     TIMEOUT,
     TP,
+    TRADE_CLASSES,
     trade_settings,
     triple_barrier_outcomes,
 )
@@ -40,8 +50,9 @@ class TestLabels(unittest.TestCase):
     def test_direction_labels_binary_no_hold(self):
         dev = require_cuda()
         r = torch.tensor([-5.0, -1.2, -0.5, 0.0, 0.9, 1.2, 3.0], device=dev)
-        y = direction_labels(r, 1.2, include_hold=False)
-        self.assertEqual(y.tolist(), [0, 0, 0, 0, 1, 1, 1])
+        y = direction_labels(r, 1.2)
+        self.assertEqual(y.tolist(), [SELL, SELL, SELL, SELL, BUY, BUY, BUY])
+        self.assertEqual(set(y.tolist()), {SELL, BUY})
 
     def test_forward_returns_and_validity(self):
         dev = require_cuda()
@@ -60,11 +71,15 @@ class TestLabels(unittest.TestCase):
         self.assertAlmostEqual(float(rets[1, 1]), 1e4 * torch.log(torch.tensor(103.0 / 101.0)).item(), places=3)
         self.assertFalse(bool(ok[1, 2]))
 
-    def test_direction_labels_cost_dead_zone(self):
+    def test_no_hold_class_or_dead_zone(self):
         dev = require_cuda()
+        import fxtrade.mtf.labels as lab
+        self.assertFalse(hasattr(lab, "HOLD"))
+        self.assertEqual(direction_class_names(), ("SELL", "BUY"))
         r = torch.tensor([-5.0, -1.2, -0.5, 0.0, 0.9, 1.2, 3.0], device=dev)
-        y = direction_labels(r, 1.2)
-        self.assertEqual(y.tolist(), [SELL, HOLD, HOLD, HOLD, HOLD, HOLD, BUY])
+        # Threshold is ignored: there is no dead zone and no HOLD output.
+        self.assertEqual(direction_labels(r, 1.2).tolist(), direction_labels(r, 0.0).tolist())
+        self.assertEqual(set(direction_labels(r, 1.2).tolist()), {SELL, BUY})
 
 
 class TestModel(unittest.TestCase):
@@ -77,7 +92,7 @@ class TestModel(unittest.TestCase):
         h = torch.maximum(o, c) * 1.001
         l = torch.minimum(o, c) * 0.999
         _, names = extract_timeframe_features(o, h, l, c, blocks=DEFAULT_BLOCKS)
-        self.assertEqual(len(names), 73)
+        self.assertEqual(len(names), 11)
 
         tfs = ["1m", "5m", "15m", "1h", "4h", "1d"]
         lookbacks = {"1m": 64, "5m": 64, "15m": 64, "1h": 64, "4h": 64, "1d": 64}
@@ -89,9 +104,10 @@ class TestModel(unittest.TestCase):
         ).to(dev)
         self.assertTrue(all(p.device.type == "cuda" for p in model.parameters()))
         self.assertEqual(model.n_experts, 7)
+        self.assertTrue(all(n.startswith("pattern_expert_") for n in model.expert_names))
 
         B = 3
-        windows = {tf: 0.1 * torch.randn(B, 64, 73, device=dev, generator=g) for tf in tfs}
+        windows = {tf: 0.1 * torch.randn(B, 64, 11, device=dev, generator=g) for tf in tfs}
         out = model(windows)
         self.assertEqual(set(out["quantiles"]), set(tfs))
         for tf in tfs:
@@ -99,7 +115,7 @@ class TestModel(unittest.TestCase):
             self.assertEqual(tuple(q.shape), (B, 5, 3))
             self.assertTrue(torch.isfinite(q).all())
             self.assertTrue(bool((q[..., 0] <= q[..., 1]).all() and (q[..., 1] <= q[..., 2]).all()))
-        self.assertEqual(tuple(out["direction_logits"].shape), (B, 3))
+        self.assertEqual(tuple(out["direction_logits"].shape), (B, 2))
         self.assertEqual(tuple(out["gate"].shape), (B, 7))
         self.assertTrue(torch.allclose(out["gate"].sum(dim=-1), torch.ones(B, device=dev), atol=1e-5))
         # backward pass reaches encoder, experts and gate
@@ -133,9 +149,9 @@ class TestModel(unittest.TestCase):
         with self.assertRaises(ValueError):
             model({})  # missing 1m
         with self.assertRaises(ValueError):
-            model({"1m": torch.zeros(2, 16, 72, device=dev)})  # wrong feature dim
+            model({"1m": torch.zeros(2, 16, 10, device=dev)})  # wrong feature dim
         with self.assertRaises(ValueError):
-            model({"1m": torch.zeros(2, 8, 73, device=dev)})   # window shorter than lookback
+            model({"1m": torch.zeros(2, 8, 11, device=dev)})   # window shorter than lookback
         # legacy construction (no pair/session keys) has no new parameters
         self.assertIsNone(model.pair_emb)
         self.assertIsNone(model.session_proj)
@@ -160,7 +176,7 @@ class TestModel(unittest.TestCase):
         self.assertIsNotNone(model.pair_emb)
         self.assertIsNotNone(model.session_proj)
         B = 4
-        windows = {"1m": 0.1 * torch.randn(B, 64, 73, device=dev, generator=g)}
+        windows = {"1m": 0.1 * torch.randn(B, 64, 11, device=dev, generator=g)}
         pid0 = torch.tensor([0, 0, 1, 1], device=dev)
         pid1 = torch.tensor([1, 1, 0, 0], device=dev)
         session = torch.randn(B, 4, device=dev, generator=g)
@@ -236,7 +252,7 @@ class TestBaselines(unittest.TestCase):
         valid = torch.ones_like(y, dtype=torch.bool)
         prior = torch.tensor([0.5, 0.5], device=dev)
         logits = prior.log().unsqueeze(0).expand(y.numel(), 2)
-        dm = _direction_metrics(logits, y, valid, prior=prior, include_hold=False)
+        dm = _direction_metrics(logits, y, valid, prior=prior)
         self.assertEqual(dm["n_classes"], 2)
         self.assertEqual(dm["class_names"], ["SELL", "BUY"])
         self.assertEqual(set(dm["predicted_pct"]), {"SELL", "BUY"})
@@ -247,7 +263,7 @@ class TestBaselines(unittest.TestCase):
         self.assertAlmostEqual(dm["baseline_prior_roc_auc"], 0.5, places=6)
         self.assertEqual(set(dm["roc_auc_ovr"]), {"SELL", "BUY"})
         best = torch.nn.functional.one_hot(y, 2).float() * 10.0
-        dm2 = _direction_metrics(best, y, valid, prior=prior, include_hold=False)
+        dm2 = _direction_metrics(best, y, valid, prior=prior)
         self.assertAlmostEqual(dm2["accuracy"], 1.0, places=6)
         self.assertAlmostEqual(dm2["roc_auc"], 1.0, places=6)
         self.assertAlmostEqual(dm2["roc_auc_gain_vs_prior"], 0.5, places=6)
@@ -256,20 +272,21 @@ class TestBaselines(unittest.TestCase):
 
     def test_direction_prior_baseline(self):
         dev = require_cuda()
-        y = torch.tensor([0, 0, 1, 1, 2, 2, 2, 2], device=dev)
+        y = torch.tensor([0, 0, 1, 1, 1, 1], device=dev)
         valid = torch.ones_like(y, dtype=torch.bool)
-        prior = torch.tensor([0.25, 0.25, 0.50], device=dev)
-        logits = prior.log().unsqueeze(0).expand(y.numel(), 3)
+        prior = torch.tensor([0.25, 0.75], device=dev)
+        logits = prior.log().unsqueeze(0).expand(y.numel(), 2)
         dm = _direction_metrics(logits, y, valid, prior=prior)
-        self.assertAlmostEqual(dm["accuracy"], 0.5, places=6)               # majority class 2
-        self.assertAlmostEqual(dm["baseline_prior_accuracy"], 0.5, places=6)
+        self.assertAlmostEqual(dm["accuracy"], 4.0 / 6.0, places=6)         # majority class BUY
+        self.assertAlmostEqual(dm["baseline_prior_accuracy"], 4.0 / 6.0, places=6)
         self.assertAlmostEqual(dm["accuracy_gain_vs_prior_pp"], 0.0, places=4)
         self.assertAlmostEqual(dm["brier_improvement_vs_prior"], 0.0, places=4)
         self.assertAlmostEqual(dm["log_loss_improvement_vs_prior"], 0.0, places=4)
         self.assertEqual(dm["predicted_pct"]["BUY"], 100.0)
         self.assertEqual(dm["train_majority_class"], "BUY")
+        self.assertEqual(set(dm["class_names"]), {"SELL", "BUY"})
         # A better-than-prior model has positive gain/improvement fields.
-        best = torch.nn.functional.one_hot(y, 3).float() * 10.0
+        best = torch.nn.functional.one_hot(y, 2).float() * 10.0
         dm2 = _direction_metrics(best, y, valid, prior=prior)
         self.assertAlmostEqual(dm2["accuracy"], 1.0, places=6)
         self.assertGreater(dm2["accuracy_gain_vs_prior_pp"], 0.0)
@@ -446,7 +463,7 @@ class TestModelTradeHead(unittest.TestCase):
         ).to(dev)
         self.assertEqual(model.n_experts, 7)
         B = 2
-        windows = {tf: 0.1 * torch.randn(B, 32, 73, device=dev, generator=g) for tf in tfs}
+        windows = {tf: 0.1 * torch.randn(B, 32, 11, device=dev, generator=g) for tf in tfs}
         out = model(windows)
         self.assertEqual(tuple(out["trade_logits"].shape), (B, 2, 3))
         self.assertEqual(tuple(out["trade_levels"].shape), (B, 2, 2))
@@ -464,6 +481,179 @@ class TestModelTradeHead(unittest.TestCase):
         with torch.no_grad():
             out2 = model2(windows)
         self.assertTrue(torch.allclose(out["trade_levels"], out2["trade_levels"], atol=1e-5))
+
+
+class TestBinaryDecisionRequirements(unittest.TestCase):
+    def test_direction_output_contains_only_buy_and_sell(self):
+        dev = require_cuda()
+        import fxtrade.mtf.labels as lab
+        self.assertFalse(hasattr(lab, "HOLD"))
+        self.assertEqual(direction_class_names(), ("SELL", "BUY"))
+        logits = torch.randn(32, 2, device=dev)
+        preds = direction_from_logits(logits)
+        self.assertTrue(bool(((preds == SELL) | (preds == BUY)).all()))
+        with self.assertRaises(ValueError):
+            direction_from_logits(torch.randn(4, 3, device=dev))
+        with self.assertRaises(ValueError):
+            MultiTimeframeTransformer(
+                timeframes=["1m"], lookbacks={"1m": 4}, horizons={"1m": [1]},
+                feature_names=["f"], anchor="1m", d_model=8, n_heads=2, n_layers=1,
+                ff_dim=16, expert_hidden=8, tokens_per_tf=1, direction_classes=3,
+            ).to(dev)
+
+    def test_ev_comparison_selects_correct_direction_with_negative_ev(self):
+        dev = require_cuda()
+        ev_long = torch.tensor([2.0, -1.0, -2.0, 0.5, -3.0], device=dev)
+        ev_short = torch.tensor([1.0, -0.5, -3.0, 0.5, -3.0], device=dev)
+        act = select_direction_action(ev_long, ev_short)
+        # BUY when BUY EV >= SELL EV (ties are BUY); SELL only when SELL EV is higher.
+        self.assertEqual(act.tolist(), [ACTION_BUY, ACTION_SELL, ACTION_BUY, ACTION_BUY, ACTION_BUY])
+        self.assertTrue(bool(((act == ACTION_BUY) | (act == ACTION_SELL)).all()))
+
+    def test_every_completed_prediction_produces_buy_or_sell(self):
+        dev = require_cuda()
+        g = torch.Generator(device=dev).manual_seed(9)
+        ev_long = torch.randn(1000, device=dev, generator=g)
+        ev_short = torch.randn(1000, device=dev, generator=g)
+        act = select_direction_action(ev_long, ev_short)
+        self.assertEqual(int((act != 0).sum().item()), 1000)
+        self.assertEqual(set(act.tolist()), {ACTION_SELL, ACTION_BUY})
+        logits = torch.randn(1000, 2, device=dev, generator=g)
+        labels = direction_from_logits(logits)
+        self.assertEqual(set(labels.tolist()), {SELL, BUY})
+
+    def test_negative_ev_does_not_produce_hold_in_policy(self):
+        dev = require_cuda()
+        M = 6
+        logits = torch.zeros(M, 2, 3, device=dev)
+        levels = torch.ones(M, 2, 2, device=dev)
+        y = torch.full((M, 2), TIMEOUT, device=dev, dtype=torch.long)
+        rets = torch.zeros(M, 2, device=dev)
+        tp_tgt = torch.ones(M, 2, device=dev)
+        sl_tgt = torch.ones(M, 2, device=dev)
+        valid = torch.ones(M, device=dev, dtype=torch.bool)
+        tm = _trade_metrics(
+            logits, levels, y, rets, tp_tgt, sl_tgt, valid,
+            tp_bps=4.0, sl_bps=4.0, cost_bps=1.2,
+        )
+        pol = tm["policy"]
+        # Both EVs are -1.2 bps (negative), yet every anchor gets a decision.
+        self.assertEqual(pol["n_trades"], M)
+        self.assertEqual(pol["n_long"], M)      # tie EV_long == EV_short -> BUY
+        self.assertEqual(pol["n_short"], 0)
+        self.assertEqual(pol["selected_negative_ev_count"], M)
+        self.assertAlmostEqual(pol["selected_negative_ev_share"], 1.0, places=6)
+        self.assertAlmostEqual(pol["both_negative_ev_share"], 1.0, places=6)
+        self.assertAlmostEqual(pol["selected_ev_bps_mean"], -1.2, places=6)
+        self.assertIn("No HOLD", pol["rule"])
+
+    def test_higher_sell_ev_selects_sell(self):
+        dev = require_cuda()
+        M = 4
+        logits = torch.zeros(M, 2, 3, device=dev)
+        logits[:, LONG, :] = torch.tensor([5.0, 0.0, 0.0], device=dev)   # low p(TP) long
+        logits[:, SHORT, :] = torch.tensor([0.0, 0.0, 5.0], device=dev)  # high p(TP) short
+        levels = torch.ones(M, 2, 2, device=dev)
+        y = torch.full((M, 2), TIMEOUT, device=dev, dtype=torch.long)
+        rets = torch.zeros(M, 2, device=dev)
+        tp_tgt = torch.ones(M, 2, device=dev)
+        sl_tgt = torch.ones(M, 2, device=dev)
+        valid = torch.ones(M, device=dev, dtype=torch.bool)
+        tm = _trade_metrics(
+            logits, levels, y, rets, tp_tgt, sl_tgt, valid,
+            tp_bps=4.0, sl_bps=4.0, cost_bps=1.2,
+        )
+        pol = tm["policy"]
+        self.assertEqual(pol["n_trades"], M)
+        self.assertEqual(pol["n_short"], M)
+        self.assertEqual(pol["n_long"], 0)
+        self.assertEqual(pol["selected_negative_ev_count"], 0)
+        self.assertIn("LONG", tm)
+        self.assertIn("SHORT", tm)
+        self.assertEqual(tm["class_names"], list(TRADE_CLASSES))
+        self.assertEqual(TRADE_CLASSES, ("SL_FIRST", "TIMEOUT", "TP_FIRST"))
+
+    def test_trade_predictions_and_losses_remain_functional(self):
+        dev = require_cuda()
+        T = 120
+        g = torch.Generator(device=dev).manual_seed(17)
+        c = (1.1 * torch.exp(torch.cumsum(0.0002 * torch.randn(T, device=dev, generator=g), dim=0))).float()
+        o = torch.cat([c[:1], c[:-1]])
+        h = torch.maximum(o, c) * 1.001
+        l = torch.minimum(o, c) * 0.999
+        _, names = extract_timeframe_features(o, h, l, c, blocks=DEFAULT_BLOCKS)
+        tfs = ["1m"]
+        horizons = {"1m": [1, 3]}
+        model = MultiTimeframeTransformer(
+            timeframes=tfs, lookbacks={"1m": 16}, horizons=horizons, feature_names=names,
+            anchor="1m", d_model=16, n_heads=4, n_layers=1, ff_dim=32, dropout=0.0,
+            tokens_per_tf=4, expert_hidden=8, trade_head=True,
+        ).to(dev)
+        B = 5
+        windows = {"1m": 0.1 * torch.randn(B, 16, len(names), device=dev, generator=g)}
+        out = model(windows)
+        self.assertEqual(tuple(out["direction_logits"].shape), (B, 2))
+        self.assertEqual(tuple(out["trade_logits"].shape), (B, 2, 3))
+        self.assertEqual(tuple(out["trade_levels"].shape), (B, 2, 2))
+        cfg = Config({
+            "research": {"seed": 1, "cost_bps_per_leg": 0.6},
+            "mtf": {
+                "anchor": "1m",
+                "train": {
+                    "quantiles": [0.1, 0.5, 0.9],
+                    "direction_horizon": 3,
+                    "direction_cost_bps": 1.2,
+                    "direction_class_weights": [1.0, 1.0],
+                },
+                "trade": {
+                    "enabled": True, "horizon_candles": 3,
+                    "tp_bps": 4.0, "sl_bps": 4.0, "cost_bps": 1.2,
+                },
+            },
+        })
+        batch = {
+            "labels": {"1m": torch.randn(B, 2, device=dev, generator=g)},
+            "valid": {"1m": torch.ones(B, 2, device=dev, dtype=torch.bool)},
+            "trade": {
+                "valid": torch.ones(B, device=dev, dtype=torch.bool),
+                "outcomes": torch.randint(0, 3, (B, 2), device=dev, generator=g),
+                "tp_targets_bps": torch.rand(B, 2, device=dev, generator=g) * 4.0,
+                "sl_targets_bps": torch.rand(B, 2, device=dev, generator=g) * 4.0,
+            },
+        }
+        loss, parts = compute_losses(out, batch, cfg, horizons)
+        self.assertTrue(bool(torch.isfinite(loss)))
+        for key in ("pinball", "direction_ce", "trade_ce", "trade_level"):
+            self.assertIn(key, parts)
+        loss.backward()
+        self.assertIsNotNone(model.trade_outcome.weight.grad)
+        self.assertIsNotNone(model.trade_level.weight.grad)
+
+    def test_one_minute_completed_candle_alignment_and_no_lookahead(self):
+        dev = require_cuda()
+        # A 1m bar becomes usable only at its close (bar open + 60s).
+        T = 5
+        X = torch.arange(T * 2, device=dev, dtype=torch.float32).reshape(T, 2)
+        bar_ts = torch.arange(T, device=dev, dtype=torch.long) * 60
+        avail = bar_ts + 60
+        st = TimeframeStore(
+            name="1m", pair="TEST", source="synthetic", X=X, bar_ts=bar_ts, avail=avail,
+            feature_names=["f0", "f1"], norm_mean=torch.zeros(2, device=dev),
+            norm_std=torch.ones(2, device=dev), norm_rows=T,
+        )
+        # Decision at the close of bar i sees exactly bars <= i (as-of index i).
+        tau = avail[1:4]
+        asof = st.asof_indices(tau)
+        self.assertEqual(asof.tolist(), [1, 2, 3])
+        w = st.gather_windows(asof, lookback=2, tau_epoch=tau)
+        for j in range(3):
+            self.assertTrue(torch.equal(w[j, -1], st.X[asof[j]]))
+            self.assertTrue((st.avail[asof[j]] <= tau[j]).all())
+        # Direction labels compare the as-of close with the next completed bar.
+        close = torch.tensor([100.0, 101.0, 99.0, 105.0, 104.0], device=dev)
+        rets, ok = forward_returns_bps(close, asof, [1])
+        self.assertTrue(bool(ok.all()))
+        self.assertEqual(direction_labels(rets[:, 0]).tolist(), [SELL, BUY, SELL])
 
 
 if __name__ == "__main__":

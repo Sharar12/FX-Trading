@@ -4,12 +4,13 @@
 featuriser used by the classification and next-100-candle forecast tasks.
 The Phase-2 modules extend it with causal, per-timeframe feature blocks:
 
+    ohlcv.py              primary input block: scale-free OHLCV candle features
     indicators.py         causal GPU primitives (SMA/EMA/RSI/MACD/Bollinger/
                           Stochastic/ATR/ADX/ROC/Wilder smoothing)
-    technical.py          Expert A feature block (technical analysis)
-    price_action.py       Expert B candlestick / pattern feature block
-    market_structure.py   Expert B/H swings, BOS, CHoCH, trend & regime flags
-    volatility.py         Expert E volatility / range feature block
+    technical.py          optional legacy indicator feature block
+    price_action.py       optional legacy candlestick / pattern feature block
+    market_structure.py   optional legacy swings, BOS, CHoCH, regime flags
+    volatility.py         optional legacy volatility / range feature block
     feature_pipeline.py   assembles one (T, F) feature matrix per timeframe
 """
 

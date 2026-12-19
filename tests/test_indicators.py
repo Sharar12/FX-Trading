@@ -18,6 +18,9 @@ from fxtrade.features import (  # noqa: E402
     DEFAULT_BLOCKS,
     extract_timeframe_features,
 )
+from fxtrade.features.ohlcv import OHLCV_FEATURE_NAMES  # noqa: E402
+
+LEGACY_BLOCKS = ("technical", "price_action", "market_structure", "volatility")
 from fxtrade.features import indicators as ind  # noqa: E402
 
 
@@ -72,7 +75,13 @@ class TestIndicators(unittest.TestCase):
 
     def test_feature_pipeline_shape_finite_and_causal(self):
         o, h, l, c = (t.to(self.dev) for t in _synthetic_ohlc(1000))
-        X, names = extract_timeframe_features(o, h, l, c, blocks=DEFAULT_BLOCKS)
+        # Primary input is normalised OHLCV only.
+        X0, names0 = extract_timeframe_features(o, h, l, c, blocks=DEFAULT_BLOCKS)
+        self.assertEqual(tuple(X0.shape), (1000, len(OHLCV_FEATURE_NAMES)))
+        self.assertEqual(names0, list(OHLCV_FEATURE_NAMES))
+        self.assertTrue(torch.isfinite(X0).all())
+        # Legacy indicator blocks remain available as optional inputs.
+        X, names = extract_timeframe_features(o, h, l, c, blocks=LEGACY_BLOCKS)
         self.assertEqual(tuple(X.shape), (1000, 73))
         self.assertEqual(len(names), 73)
         self.assertEqual(len(set(names)), 73)
@@ -88,12 +97,16 @@ class TestIndicators(unittest.TestCase):
         h2[cut:] = h2[cut:] * scale * 1.001
         l2[cut:] = l2[cut:] * scale * 0.999
         c2[cut:] *= scale
-        X2, _ = extract_timeframe_features(o2, h2, l2, c2, blocks=DEFAULT_BLOCKS)
+        X2, _ = extract_timeframe_features(o2, h2, l2, c2, blocks=LEGACY_BLOCKS)
         self.assertTrue(
             torch.allclose(X[:cut], X2[:cut], atol=1e-5, rtol=1e-5),
             msg="future bars leaked into earlier features",
         )
         self.assertFalse(torch.allclose(X[cut:], X2[cut:]))
+        # OHLCV block is also strictly causal.
+        X0b, _ = extract_timeframe_features(o2, h2, l2, c2, blocks=DEFAULT_BLOCKS)
+        self.assertTrue(torch.allclose(X0[:cut], X0b[:cut], atol=1e-5, rtol=1e-5))
+        self.assertFalse(torch.allclose(X0[cut:], X0b[cut:]))
 
     def test_rejects_invalid_ohlc_and_cpu(self):
         o, h, l, c = (t.to(self.dev) for t in _synthetic_ohlc(50))

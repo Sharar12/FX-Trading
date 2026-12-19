@@ -1,0 +1,17 @@
+# Baseline: MLP on the latest bar's features (hourly FX)
+seed: 1337
+data:
+  interval: 1h
+  target_pair: EURUSD
+  window: 96
+model:
+  name: mlp
+  hidden: 128
+  dropout: 0.1
+train:
+  epochs: 30
+  batch_size: 512
+  lr: 0.001
+  weight_decay: 0.01
+  amp: true
+  early_stopping_patience: 8

@@ -1,0 +1,10 @@
+# Installed on top of the project-local Python 3.12 / CUDA 13.2 torch.
+# torch itself is installed separately by setup_env.ps1 from the PyTorch cu132 index.
+numpy>=2.0
+pandas>=2.2
+pyarrow>=18
+scipy>=1.14
+scikit-learn>=1.5
+matplotlib>=3.9
+tqdm>=4.66
+pyyaml>=6.0

@@ -1,0 +1,96 @@
+# Fast 5-second-only experiment: 2048 x 5s candle input, 64-candle output horizon.
+#
+# Single timeframe (5s only) so it trains/tests much faster than the six-timeframe
+# ladder in configs/mtf_5s.yaml.  Input window = 2048 completed 5s candles
+# (about 2h50m); every head predicts 64 x 5s candles ahead (5m20s).
+#
+# NOTE on dates: the local 1s/5s Dukascopy history only covers
+# 2026-11-19 .. 2026-12-18 (~30 days).  1m starts 2021 and 1h starts 2003, so
+# 2015-2026 data is not available at 5s resolution.  This config therefore uses
+# the available 5s history.
+#
+# Merged underneath configs/mtf_default.yaml.  Run:
+#     step1_download_data.py -> step2_train_validate.py -> step3_test.py
+
+data:
+  source: dukascopy
+  raw_dir: null
+
+mtf:
+  pairs: [EURUSD]
+  timeframes: [5s]
+  lookbacks:
+    5s: 2048
+  anchor: 5s
+  feature_blocks: [technical, price_action, market_structure, volatility]
+  normalization_clip: 8.0
+  splits:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # Longer than the 64 x 5s = 320s label horizon.
+  embargo_days: 0.5
+  forecast_horizons:
+    5s: [64]
+
+  model:
+    d_model: 64
+    n_heads: 4
+    n_layers: 2
+    ff_dim: 128
+    dropout: 0.2
+    tokens_per_tf: 32
+    expert_hidden: 64
+
+  train:
+    batch_size: 4096
+    epochs: 30
+    lr: 0.0001
+    weight_decay: 0.05
+    grad_clip: 1.0
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+    samples_per_epoch: 1000000
+    eval_samples: 4096
+    test_samples: 8192
+    baseline_samples: 65536
+    eval_batch_size: 64
+    early_stopping_patience: 4
+    min_epochs: 2
+    amp: true
+    log_every_steps: 50
+    quantiles: [0.1, 0.5, 0.9]
+    pinball_weight: 1.0
+    direction_weight: 1.0
+    gate_entropy_weight: 0.01
+    # Direction label over 64 x 5s = 5m20s.
+    # direction_include_hold: false -> binary SELL/BUY by the sign of the forward
+    # return (no HOLD class, dead zone ignored). true -> 3-class SELL/HOLD/BUY
+    # with a +/-direction_cost_bps dead zone (round-trip 1.2 bps).
+    direction_horizon: 64
+    direction_include_hold: false
+    direction_cost_bps: 1.2
+
+  # TP/SL triple-barrier trade heads on the 5s timeframe.
+  # LONG and SHORT brackets over the next 64 x 5s candles: TP +4 bps before
+  # SL -4 bps (same-candle tie -> SL first), else TIMEOUT at horizon close.
+  trade:
+    enabled: true
+    horizon_candles: 64
+    tp_bps: 4.0
+    sl_bps: 4.0
+    cost_bps: 1.2
+    outcome_weight: 1.0
+    level_weight: 1.0
+    level_beta: 1.0
+
+  output:
+    run_dir: artifacts/mtf_5s_l64/train_val
+    checkpoint_dir: checkpoints/mtf_5s_l64
+    test_dir: artifacts/mtf_5s_l64/test
+
+research:
+  seed: 1337
+  device: cuda
+  calibration: temperature
+  cost_bps_per_leg: 0.6

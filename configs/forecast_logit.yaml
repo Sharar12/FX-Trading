@@ -1,0 +1,3 @@
+# Linear baseline for next-100-candle forecasting (merged over forecast_default.yaml)
+model:
+  name: logit

@@ -1,0 +1,9 @@
+# Dilated causal TCN encoder -> 100-step linear head (merged over forecast_default.yaml)
+model:
+  name: tcn
+  d_model: 128
+  n_layers: 4
+  kernel_size: 3
+  dilation_base: 2
+  dropout: 0.1
+  pooling: last

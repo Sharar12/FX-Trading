@@ -1,0 +1,103 @@
+# Multi-pair pooled 1-minute research experiment (direction-focused).
+#
+# Pools the eight local Dukascopy 1m pairs (2021-01-03 .. 2026-12-18) into one
+# training set while preserving each pair's own chronological train / val / test
+# split, embargo purge and train-only feature normalization.  Input window =
+# 2048 completed 1m candles (~34 hours); forecast / direction / TP-SL horizon =
+# 60 x 1m candles (1 hour).  Binary SELL/BUY direction (HOLD removed, no dead
+# zone); TP +12 / SL -12 bps with 1.2 bps round-trip cost (breakeven resolved
+# win rate 55%).  Loss is direction-focused: the P10/P50/P90 pinball and TP/SL
+# trade heads are kept as down-weighted auxiliary objectives.
+#
+# Merged underneath configs/mtf_default.yaml.  Run:
+#     step2_train_validate.py -> step3_test.py
+
+data:
+  source: dukascopy
+  raw_dir: null
+
+mtf:
+  pairs: [EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, NZDUSD, EURGBP]
+  timeframes: [1m]
+  lookbacks:
+    1m: 2048
+  anchor: 1m
+  feature_blocks: [technical, price_action, market_structure, volatility]
+  normalization_clip: 8.0
+  splits:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # Longer than the 60 x 1m = 1 hour label horizon.
+  embargo_days: 0.5
+  forecast_horizons:
+    1m: [60]
+
+  model:
+    d_model: 64
+    n_heads: 4
+    n_layers: 2
+    ff_dim: 128
+    dropout: 0.2
+    tokens_per_tf: 32
+    expert_hidden: 64
+    # Pair embeddings are created automatically when pairs > 1; session adds
+    # causal UTC time-of-day / weekday features from the decision timestamp.
+    use_session_features: true
+
+  train:
+    batch_size: 2048
+    epochs: 20
+    lr: 0.0001
+    weight_decay: 0.05
+    grad_clip: 1.0
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+    # Pooled anchors sampled per epoch across all 8 pairs.
+    samples_per_epoch: 2000000
+    # Deterministic pooled validation subset evaluated each epoch.
+    eval_samples: 500000
+    # Deterministic pooled test sample; non-overlapping subset metrics are
+    # also computed (stride 60 = label horizon) in step3 results.json.
+    test_samples: 1000000
+    baseline_samples: 65536
+    eval_batch_size: 64
+    early_stopping_patience: 4
+    min_epochs: 2
+    amp: true
+    log_every_steps: 50
+    quantiles: [0.1, 0.5, 0.9]
+    # Direction-focused loss weights (interval/trade auxiliary, down-weighted).
+    pinball_weight: 0.1
+    direction_weight: 3.0
+    gate_entropy_weight: 0.01
+    # Binary SELL/BUY sign of the 60 x 1m = 1h forward return (no HOLD class).
+    direction_horizon: 60
+    direction_include_hold: false
+    direction_cost_bps: 1.2
+    direction_class_weights: [1.0, 1.0]
+    balanced_direction_sampling: false
+
+  # TP/SL triple-barrier trade heads on the 1m timeframe (auxiliary heads).
+  # LONG and SHORT brackets over the next 60 x 1m candles: TP +12 bps before
+  # SL -12 bps (same-candle tie -> SL first), else TIMEOUT at horizon close.
+  trade:
+    enabled: true
+    horizon_candles: 60
+    tp_bps: 12.0
+    sl_bps: 12.0
+    cost_bps: 1.2
+    outcome_weight: 0.2
+    level_weight: 0.02
+    level_beta: 1.0
+
+  output:
+    run_dir: artifacts/mtf_1m_multi/train_val
+    checkpoint_dir: checkpoints/mtf_1m_multi
+    test_dir: artifacts/mtf_1m_multi/test
+
+research:
+  seed: 1337
+  device: cuda
+  calibration: temperature
+  cost_bps_per_leg: 0.6

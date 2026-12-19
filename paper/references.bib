@@ -1,0 +1,826 @@
+% References for the multi-timeframe Forex research project.
+% arXiv metadata was checked against the arXiv API (December 2026); classical
+% journal/book entries are standard bibliographic records.  Every entry below
+% is cited in paper/literature_review.md.
+
+% --------------------------------------------------------------------------
+% Transformers and time-series forecasting architectures
+% --------------------------------------------------------------------------
+@inproceedings{vaswani2017attention,
+  author    = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, Lukasz and Polosukhin, Illia},
+  title     = {Attention Is All You Need},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {30},
+  year      = {2017},
+  eprint    = {1706.03762},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{zhou2021informer,
+  author    = {Zhou, Haoyi and Zhang, Shanghang and Peng, Jieqi and Zhang, Shuai and Li, Jianxin and Xiong, Hui and Zhang, Wancai},
+  title     = {Informer: Beyond Efficient Transformer for Long Sequence Time-Series Forecasting},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  volume    = {35},
+  number    = {12},
+  pages     = {11106--11115},
+  year      = {2021},
+  eprint    = {2012.07436},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{wu2021autoformer,
+  author    = {Wu, Haixu and Xu, Jiehui and Wang, Jianmin and Long, Mingsheng},
+  title     = {Autoformer: Decomposition Transformers with Auto-Correlation for Long-Term Series Forecasting},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {34},
+  year      = {2021},
+  eprint    = {2106.13008},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{zhou2022fedformer,
+  author    = {Zhou, Tian and Ma, Ziqing and Wen, Qingsong and Wang, Xue and Sun, Liang and Jin, Rong},
+  title     = {FEDformer: Frequency Enhanced Decomposed Transformer for Long-term Series Forecasting},
+  booktitle = {Proceedings of the 39th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {162},
+  year      = {2022},
+  eprint    = {2201.12740},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{nie2023patchtst,
+  author    = {Nie, Yuqi and Nguyen, Nam H. and Sinthong, Phanwadee and Kalagnanam, Jayant},
+  title     = {A Time Series is Worth 64 Words: Long-term Forecasting with Transformers},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2023},
+  eprint    = {2211.14730},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{zeng2023transformers,
+  author    = {Zeng, Ailing and Chen, Muxi and Zhang, Lei and Xu, Qiang},
+  title     = {Are Transformers Effective for Time Series Forecasting?},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  volume    = {37},
+  number    = {9},
+  pages     = {11121--11128},
+  year      = {2023},
+  eprint    = {2205.13504},
+  archivePrefix = {arXiv}
+}
+
+@article{shabani2022scaleformer,
+  author    = {Shabani, Amin and Abdi, Amir and Meng, Lili and Sylvain, Tristan},
+  title     = {Scaleformer: Iterative Multi-scale Refining Transformers for Time Series Forecasting},
+  journal   = {arXiv preprint arXiv:2206.04038},
+  year      = {2022},
+  eprint    = {2206.04038},
+  archivePrefix = {arXiv}
+}
+
+@article{lim2021tft,
+  author    = {Lim, Bryan and Arik, Sercan {\"O}. and Loeff, Nicolas and Pfister, Tomas},
+  title     = {Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting},
+  journal   = {International Journal of Forecasting},
+  volume    = {37},
+  number    = {4},
+  pages     = {1748--1764},
+  year      = {2021},
+  eprint    = {1912.09363},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{oreshkin2020nbeats,
+  author    = {Oreshkin, Boris N. and Carpov, Dmitri and Chapados, Nicolas and Bengio, Yoshua},
+  title     = {N-BEATS: Neural Basis Expansion Analysis for Interpretable Time Series Forecasting},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2020},
+  eprint    = {1905.10437},
+  archivePrefix = {arXiv}
+}
+
+@article{salinas2020deepar,
+  author    = {Salinas, David and Flunkert, Valentin and Gasthaus, Jan and Januschowski, Tim},
+  title     = {DeepAR: Probabilistic Forecasting with Autoregressive Recurrent Networks},
+  journal   = {International Journal of Forecasting},
+  volume    = {36},
+  number    = {3},
+  pages     = {1181--1194},
+  year      = {2020},
+  eprint    = {1704.04110},
+  archivePrefix = {arXiv}
+}
+
+@article{bai2018tcn,
+  author  = {Bai, Shaojie and Kolter, J. Zico and Koltun, Vladlen},
+  title   = {An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling},
+  journal = {arXiv preprint arXiv:1803.01271},
+  year    = {2018},
+  eprint  = {1803.01271},
+  archivePrefix = {arXiv}
+}
+
+@article{vandenoord2016wavenet,
+  author    = {van den Oord, Aaron and Dieleman, Sander and Zen, Heiga and Simonyan, Karen and Vinyals, Oriol and Graves, Alex and Kalchbrenner, Nal and Senior, Andrew and Kavukcuoglu, Koray},
+  title     = {WaveNet: A Generative Model for Raw Audio},
+  journal   = {arXiv preprint arXiv:1609.03499},
+  year      = {2016},
+  eprint    = {1609.03499},
+  archivePrefix = {arXiv}
+}
+
+% --------------------------------------------------------------------------
+% Mixture of experts, multi-task learning and ensembling
+% --------------------------------------------------------------------------
+@article{jacobs1991adaptive,
+  author  = {Jacobs, Robert A. and Jordan, Michael I. and Nowlan, Steven J. and Hinton, Geoffrey E.},
+  title   = {Adaptive Mixtures of Local Experts},
+  journal = {Neural Computation},
+  volume  = {3},
+  number  = {1},
+  pages   = {79--87},
+  year    = {1991},
+  doi     = {10.1162/neco.1991.3.1.79}
+}
+
+@inproceedings{shazeer2017moe,
+  author    = {Shazeer, Noam and Mirhoseini, Azalia and Maziarz, Krzysztof and Davis, Andy and Le, Quoc and Hinton, Geoffrey and Dean, Jeff},
+  title     = {Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2017},
+  eprint    = {1701.06538},
+  archivePrefix = {arXiv}
+}
+
+@article{fedus2022switch,
+  author  = {Fedus, William and Zoph, Barret and Shazeer, Noam},
+  title   = {Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity},
+  journal = {Journal of Machine Learning Research},
+  volume  = {23},
+  number  = {120},
+  pages   = {1--39},
+  year    = {2022},
+  eprint  = {2101.03961},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{ma2018mmoe,
+  author    = {Ma, Jiaqi and Zhao, Zhe and Yi, Xinyang and Chen, Jilin and Hong, Lichan and Chi, Ed H.},
+  title     = {Modeling Task Relationships in Multi-task Learning with Multi-gate Mixture-of-Experts},
+  booktitle = {Proceedings of the 24th ACM SIGKDD International Conference on Knowledge Discovery \& Data Mining (KDD)},
+  pages     = {1930--1939},
+  year      = {2018}
+}
+
+@article{wolpert1992stacked,
+  author  = {Wolpert, David H.},
+  title   = {Stacked Generalization},
+  journal = {Neural Networks},
+  volume  = {5},
+  number  = {2},
+  pages   = {241--259},
+  year    = {1992},
+  doi     = {10.1016/S0893-6080(05)80023-1}
+}
+
+@article{breiman2001random,
+  author  = {Breiman, Leo},
+  title   = {Random Forests},
+  journal = {Machine Learning},
+  volume  = {45},
+  number  = {1},
+  pages   = {5--32},
+  year    = {2001},
+  doi     = {10.1023/A:1010933404324}
+}
+
+@inproceedings{chen2016xgboost,
+  author    = {Chen, Tianqi and Guestrin, Carlos},
+  title     = {XGBoost: A Scalable Tree Boosting System},
+  booktitle = {Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD)},
+  pages     = {785--794},
+  year      = {2016},
+  doi       = {10.1145/2939672.2939785}
+}
+
+@inproceedings{prokhorenkova2018catboost,
+  author    = {Prokhorenkova, Liudmila and Gusev, Gleb and Vorobev, Aleksandr and Dorogush, Anna Veronika and Gulin, Andrey},
+  title     = {CatBoost: Unbiased Boosting with Categorical Features},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {31},
+  year      = {2018}
+}
+
+% --------------------------------------------------------------------------
+% Deep learning in finance and FX
+% --------------------------------------------------------------------------
+@article{gu2020empirical,
+  author  = {Gu, Shihao and Kelly, Bryan and Xiu, Dacheng},
+  title   = {Empirical Asset Pricing via Machine Learning},
+  journal = {The Review of Financial Studies},
+  volume  = {33},
+  number  = {5},
+  pages   = {2223--2273},
+  year    = {2020},
+  doi     = {10.1093/rfs/hhaa009}
+}
+
+@article{fischer2018deep,
+  author  = {Fischer, Thomas and Krauss, Christopher},
+  title   = {Deep Learning with Long Short-Term Memory Networks for Financial Market Predictions},
+  journal = {European Journal of Operational Research},
+  volume  = {270},
+  number  = {2},
+  pages   = {654--669},
+  year    = {2018}
+}
+
+@article{sezer2020financial,
+  author  = {Sezer, Omer Berat and Gudelek, Mehmet Ugur and Ozbayoglu, Ahmet Murat},
+  title   = {Financial Time Series Forecasting with Deep Learning: A Systematic Literature Review: 2005--2019},
+  journal = {Applied Soft Computing},
+  volume  = {90},
+  pages   = {106181},
+  year    = {2020},
+  doi     = {10.1016/j.asoc.2020.106181}
+}
+
+@article{bao2017deep,
+  author  = {Bao, Wei and Yue, Jun and Rao, Yulei},
+  title   = {A Deep Learning Framework for Financial Time Series Using Stacked Autoencoders and Long-Short Term Memory},
+  journal = {PLoS ONE},
+  volume  = {12},
+  number  = {7},
+  pages   = {e0180944},
+  year    = {2017}
+}
+
+@inproceedings{zhang2017stock,
+  author    = {Zhang, Liheng and Aggarwal, Charu and Qi, Guo-Jun},
+  title     = {Stock Price Prediction via Discovering Multi-frequency Trading Patterns},
+  booktitle = {Proceedings of the 23rd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD)},
+  pages     = {2141--2149},
+  year      = {2017}
+}
+
+@article{zhang2019deeplob,
+  author  = {Zhang, Zihao and Zohren, Stefan and Roberts, Stephen},
+  title   = {DeepLOB: Deep Convolutional Neural Networks for Limit Order Books},
+  journal = {IEEE Transactions on Signal Processing},
+  volume  = {67},
+  number  = {11},
+  pages   = {3001--3012},
+  year    = {2019},
+  eprint  = {1808.03668},
+  archivePrefix = {arXiv}
+}
+
+@article{sirignano2019universal,
+  author  = {Sirignano, Justin and Cont, Rama},
+  title   = {Universal Features of Price Formation in Financial Markets: Perspectives from Deep Learning},
+  journal = {Quantitative Finance},
+  volume  = {19},
+  number  = {9},
+  pages   = {1449--1459},
+  year    = {2019},
+  eprint  = {1803.06917},
+  archivePrefix = {arXiv}
+}
+
+@article{lim2019enhancing,
+  author  = {Lim, Bryan and Zohren, Stefan and Roberts, Stephen},
+  title   = {Enhancing Time Series Momentum Strategies Using Deep Neural Networks},
+  journal = {The Journal of Financial Data Science},
+  year    = {2019},
+  eprint  = {1904.04912},
+  archivePrefix = {arXiv}
+}
+
+@article{buhler2019deep,
+  author  = {B{\"u}hler, Hans and Gonon, Lukas and Teichmann, Josef and Wood, Ben},
+  title   = {Deep Hedging},
+  journal = {arXiv preprint arXiv:1802.03042},
+  year      = {2018},
+  eprint  = {1802.03042},
+  archivePrefix = {arXiv}
+}
+
+@article{hu2021survey,
+  author  = {Hu, Zexin and Zhao, Yiqi and Khushi, Matloob},
+  title   = {A Survey of Forex and Stock Price Prediction Using Deep Learning},
+  journal = {Applied System Innovation},
+  volume  = {4},
+  number  = {1},
+  pages   = {9},
+  year    = {2021},
+  eprint  = {2103.09750},
+  archivePrefix = {arXiv}
+}
+
+@article{zafeiriou2024comparative,
+  author  = {Zafeiriou, Theodoros and Kalles, Dimitris},
+  title   = {Comparative Analysis of Neural Network Architectures for Short-Term FOREX Forecasting},
+  journal = {arXiv preprint arXiv:2405.08045},
+  year    = {2024},
+  eprint  = {2405.08045},
+  archivePrefix = {arXiv}
+}
+
+@article{saadati2024forecasting,
+  author  = {Saadati, Sahabeh and Manthouri, Mohammad},
+  title   = {Forecasting Foreign Exchange Market Prices Using Technical Indicators with Deep Learning and Attention Mechanism},
+  journal = {arXiv preprint arXiv:2411.19763},
+  year    = {2024},
+  eprint  = {2411.19763},
+  archivePrefix = {arXiv}
+}
+
+@article{atha2022deep,
+  author  = {Atha, Sucharita and Bolla, Bharath Kumar},
+  title   = {Do Deep Learning Models and News Headlines Outperform Conventional Prediction Techniques on Forex Data?},
+  journal = {arXiv preprint arXiv:2205.10743},
+  year    = {2022},
+  eprint  = {2205.10743},
+  archivePrefix = {arXiv}
+}
+
+@article{kaushik2020forecasting,
+  author  = {Kaushik, Manav and Giri, A. K.},
+  title   = {Forecasting Foreign Exchange Rate: A Multivariate Comparative Analysis between Traditional Econometric, Contemporary Machine Learning \& Deep Learning Techniques},
+  journal = {arXiv preprint arXiv:2002.10247},
+  year    = {2020},
+  eprint  = {2002.10247},
+  archivePrefix = {arXiv}
+}
+
+% --------------------------------------------------------------------------
+% FX market efficiency, technical analysis, carry and microstructure
+% --------------------------------------------------------------------------
+@article{malkiel2003efficient,
+  author  = {Malkiel, Burton G.},
+  title   = {The Efficient Market Hypothesis and Its Critics},
+  journal = {Journal of Economic Perspectives},
+  volume  = {17},
+  number  = {1},
+  pages   = {59--82},
+  year    = {2003}
+}
+
+@article{lo2004adaptive,
+  author  = {Lo, Andrew W.},
+  title   = {The Adaptive Markets Hypothesis},
+  journal = {The Journal of Portfolio Management},
+  volume  = {30},
+  number  = {5},
+  pages   = {15--29},
+  year    = {2004}
+}
+
+@article{taylor1992use,
+  author  = {Taylor, Mark P. and Allen, Helen},
+  title   = {The Use of Technical Analysis in the Foreign Exchange Market},
+  journal = {Journal of International Money and Finance},
+  volume  = {11},
+  number  = {3},
+  pages   = {304--314},
+  year    = {1992}
+}
+
+@article{neely1997technical,
+  author  = {Neely, Christopher and Weller, Paul and Dittmar, Robert},
+  title   = {Is Technical Analysis in the Foreign Exchange Market Profitable? A Genetic Programming Approach},
+  journal = {Journal of Financial and Quantitative Analysis},
+  volume  = {32},
+  number  = {4},
+  pages   = {405--426},
+  year    = {1997}
+}
+
+@article{brock1992simple,
+  author  = {Brock, William and Lakonishok, Josef and LeBaron, Blake},
+  title   = {Simple Technical Trading Rules and the Stochastic Properties of Stock Returns},
+  journal = {The Journal of Finance},
+  volume  = {47},
+  number  = {5},
+  pages   = {1731--1764},
+  year    = {1992}
+}
+
+@article{park2007what,
+  author  = {Park, Cheol-Ho and Irwin, Scott H.},
+  title   = {What Do We Know About the Profitability of Technical Analysis?},
+  journal = {Journal of Economic Surveys},
+  volume  = {21},
+  number  = {4},
+  pages   = {786--826},
+  year    = {2007}
+}
+
+@article{menkhoff2007obstinate,
+  author  = {Menkhoff, Lukas and Taylor, Mark P.},
+  title   = {The Obstinate Passion of Foreign Exchange Professionals: Technical Analysis},
+  journal = {Journal of Economic Literature},
+  volume  = {45},
+  number  = {4},
+  pages   = {936--972},
+  year    = {2007}
+}
+
+@book{murphy1999technical,
+  author    = {Murphy, John J.},
+  title     = {Technical Analysis of the Financial Markets: A Comprehensive Guide to Trading Methods and Applications},
+  publisher = {New York Institute of Finance},
+  year      = {1999}
+}
+
+@book{pring2002technical,
+  author    = {Pring, Martin J.},
+  title     = {Technical Analysis Explained: The Successful Investor's Guide to Spotting Investment Trends and Turning Points},
+  edition   = {4th},
+  publisher = {McGraw-Hill},
+  year      = {2002}
+}
+
+@article{lustig2011common,
+  author  = {Lustig, Hanno and Roussanov, Nikolai and Verdelhan, Adrien},
+  title   = {Common Risk Factors in Currency Markets},
+  journal = {The Review of Financial Studies},
+  volume  = {24},
+  number  = {11},
+  pages   = {3731--3777},
+  year    = {2011}
+}
+
+@article{menkhoff2012carry,
+  author  = {Menkhoff, Lukas and Sarno, Lucio and Schmeling, Maik and Schrimpf, Andreas},
+  title   = {Carry Trades and Global Foreign Exchange Volatility},
+  journal = {The Journal of Finance},
+  volume  = {67},
+  number  = {2},
+  pages   = {681--718},
+  year    = {2012}
+}
+
+@article{burnside2011peso,
+  author  = {Burnside, Craig and Eichenbaum, Martin and Kleshchelski, Isaac and Rebelo, Sergio},
+  title   = {Do Peso Problems Explain the Returns to the Carry Trade?},
+  journal = {The Review of Financial Studies},
+  volume  = {24},
+  number  = {3},
+  pages   = {853--891},
+  year    = {2011}
+}
+
+@article{bessembinder1994bid,
+  author  = {Bessembinder, Hendrik},
+  title   = {Bid-Ask Spreads in the Interbank Foreign Exchange Markets},
+  journal = {Journal of Financial Economics},
+  volume  = {35},
+  number  = {3},
+  pages   = {317--348},
+  year    = {1994}
+}
+
+@article{mancini2013liquidity,
+  author  = {Mancini, Loriano and Ranaldo, Angelo and Wrampelmeyer, Jan},
+  title   = {Liquidity in the Foreign Exchange Market: Measurement, Commonality, and Risk Premiums},
+  journal = {The Journal of Finance},
+  volume  = {68},
+  number  = {5},
+  pages   = {1805--1841},
+  year    = {2013}
+}
+
+@article{chaboud2014rise,
+  author  = {Chaboud, Alain and Chiquoine, Benjamin and Hjalmarsson, Erik and Vega, Clara},
+  title   = {Rise of the Machines: Algorithmic Trading in the Foreign Exchange Market},
+  journal = {The Journal of Finance},
+  volume  = {69},
+  number  = {5},
+  pages   = {2045--2084},
+  year    = {2014}
+}
+
+% --------------------------------------------------------------------------
+% Volatility, regimes and mean reversion
+% --------------------------------------------------------------------------
+@article{engle1982autoregressive,
+  author  = {Engle, Robert F.},
+  title   = {Autoregressive Conditional Heteroscedasticity with Estimates of the Variance of United Kingdom Inflation},
+  journal = {Econometrica},
+  volume  = {50},
+  number  = {4},
+  pages   = {987--1007},
+  year    = {1982}
+}
+
+@article{bollerslev1986generalized,
+  author  = {Bollerslev, Tim},
+  title   = {Generalized Autoregressive Conditional Heteroskedasticity},
+  journal = {Journal of Econometrics},
+  volume  = {31},
+  number  = {3},
+  pages   = {307--327},
+  year    = {1986}
+}
+
+@article{hamilton1989new,
+  author  = {Hamilton, James D.},
+  title   = {A New Approach to the Economic Analysis of Nonstationary Time Series and the Business Cycle},
+  journal = {Econometrica},
+  volume  = {57},
+  number  = {2},
+  pages   = {357--384},
+  year    = {1989}
+}
+
+@article{hamiltonsusmel1994autoregressive,
+  author  = {Hamilton, James D. and Susmel, Raul},
+  title   = {Autoregressive Conditional Heteroskedasticity and Changes in Regime},
+  journal = {Journal of Econometrics},
+  volume  = {64},
+  number  = {1--2},
+  pages   = {307--333},
+  year    = {1994}
+}
+
+@article{corsi2009simple,
+  author  = {Corsi, Fulvio},
+  title   = {A Simple Approximate Long-Memory Model of Realized Volatility},
+  journal = {Journal of Financial Econometrics},
+  volume  = {7},
+  number  = {2},
+  pages   = {174--196},
+  year    = {2009}
+}
+
+@article{avellaneda2010statistical,
+  author  = {Avellaneda, Marco and Lee, Jeong-Hyun},
+  title   = {Statistical Arbitrage in the US Equities Market},
+  journal = {Quantitative Finance},
+  volume  = {10},
+  number  = {7},
+  pages   = {761--782},
+  year    = {2010}
+}
+
+@article{gatev2006pairs,
+  author  = {Gatev, Evan and Goetzmann, William N. and Rouwenhorst, K. Geert},
+  title   = {Pairs Trading: Performance of a Relative-Value Arbitrage Rule},
+  journal = {The Review of Financial Studies},
+  volume  = {19},
+  number  = {3},
+  pages   = {797--827},
+  year    = {2006}
+}
+
+% --------------------------------------------------------------------------
+% Labeling, probabilistic forecasting and calibration
+% --------------------------------------------------------------------------
+@book{lopezdeprado2018advances,
+  author    = {L{\'o}pez de Prado, Marcos},
+  title     = {Advances in Financial Machine Learning},
+  publisher = {John Wiley \& Sons},
+  year      = {2018}
+}
+
+@book{lopezdeprado2020machine,
+  author    = {L{\'o}pez de Prado, Marcos},
+  title     = {Machine Learning for Asset Managers},
+  publisher = {Cambridge University Press},
+  year      = {2020}
+}
+
+@article{koenker1978regression,
+  author  = {Koenker, Roger and Bassett, Gilbert},
+  title   = {Regression Quantiles},
+  journal = {Econometrica},
+  volume  = {46},
+  number  = {1},
+  pages   = {33--50},
+  year    = {1978}
+}
+
+@article{gneiting2007strictly,
+  author  = {Gneiting, Tilmann and Raftery, Adrian E.},
+  title   = {Strictly Proper Scoring Rules, Prediction, and Estimation},
+  journal = {Journal of the American Statistical Association},
+  volume  = {102},
+  number  = {477},
+  pages   = {359--378},
+  year    = {2007}
+}
+
+@article{gneiting2007probabilistic,
+  author  = {Gneiting, Tilmann and Balabdaoui, Fadoua and Raftery, Adrian E.},
+  title   = {Probabilistic Forecasts, Calibration and Sharpness},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {69},
+  number  = {2},
+  pages   = {243--268},
+  year    = {2007}
+}
+
+@article{brier1950verification,
+  author  = {Brier, Glenn W.},
+  title   = {Verification of Forecasts Expressed in Terms of Probability},
+  journal = {Monthly Weather Review},
+  volume  = {78},
+  number  = {1},
+  pages   = {1--3},
+  year    = {1950}
+}
+
+@inproceedings{niculescu2005predicting,
+  author    = {Niculescu-Mizil, Alexandru and Caruana, Rich},
+  title     = {Predicting Good Probabilities with Supervised Learning},
+  booktitle = {Proceedings of the 22nd International Conference on Machine Learning (ICML)},
+  pages     = {625--632},
+  year      = {2005}
+}
+
+@inproceedings{guo2017calibration,
+  author    = {Guo, Chuan and Pleiss, Geoff and Sun, Yu and Weinberger, Kilian Q.},
+  title     = {On Calibration of Modern Neural Networks},
+  booktitle = {Proceedings of the 34th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {70},
+  pages     = {1321--1330},
+  year      = {2017},
+  eprint    = {1706.04599},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{kuleshov2018calibrated,
+  author    = {Kuleshov, Volodymyr and Fenner, Nathan and Ermon, Stefano},
+  title     = {Accurate Uncertainties for Deep Learning Using Calibrated Regression},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {80},
+  pages     = {2796--2804},
+  year      = {2018},
+  eprint    = {1807.00263},
+  archivePrefix = {arXiv}
+}
+
+@book{vovk2005algorithmic,
+  author    = {Vovk, Vladimir and Gammerman, Alexander and Shafer, Glenn},
+  title     = {Algorithmic Learning in a Random World},
+  publisher = {Springer},
+  year      = {2005}
+}
+
+@inproceedings{romano2019conformal,
+  author    = {Romano, Yaniv and Patterson, Evan and Cand{\`e}s, Emmanuel J.},
+  title     = {Conformalized Quantile Regression},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {32},
+  year      = {2019},
+  eprint    = {1905.03222},
+  archivePrefix = {arXiv}
+}
+
+@article{angelopoulos2021gentle,
+  author  = {Angelopoulos, Anastasios N. and Bates, Stephen},
+  title   = {A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification},
+  journal = {arXiv preprint arXiv:2107.07511},
+  year    = {2021},
+  eprint  = {2107.07511},
+  archivePrefix = {arXiv}
+}
+
+@article{chow1970optimum,
+  author  = {Chow, C. K.},
+  title   = {On Optimum Recognition Error and Reject Tradeoff},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {16},
+  number  = {1},
+  pages   = {41--46},
+  year    = {1970}
+}
+
+% --------------------------------------------------------------------------
+% Evaluation, backtest overfitting and trading costs
+% --------------------------------------------------------------------------
+@article{diebold1995comparing,
+  author  = {Diebold, Francis X. and Mariano, Roberto S.},
+  title   = {Comparing Predictive Accuracy},
+  journal = {Journal of Business \& Economic Statistics},
+  volume  = {13},
+  number  = {3},
+  pages   = {253--263},
+  year    = {1995}
+}
+
+@article{white2000reality,
+  author  = {White, Halbert},
+  title   = {A Reality Check for Data Snooping},
+  journal = {Econometrica},
+  volume  = {68},
+  number  = {5},
+  pages   = {1097--1126},
+  year    = {2000}
+}
+
+@article{hansen2011model,
+  author  = {Hansen, Peter Reinhard and Lunde, Asger and Nason, James M.},
+  title   = {The Model Confidence Set},
+  journal = {Econometrica},
+  volume  = {79},
+  number  = {2},
+  pages   = {453--497},
+  year    = {2011}
+}
+
+@article{bailey2014deflated,
+  author  = {Bailey, David H. and L{\'o}pez de Prado, Marcos},
+  title   = {The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality},
+  journal = {The Journal of Portfolio Management},
+  volume  = {40},
+  number  = {5},
+  pages   = {94--107},
+  year    = {2014}
+}
+
+@article{bailey2017probability,
+  author  = {Bailey, David H. and Borwein, Jonathan M. and L{\'o}pez de Prado, Marcos and Zhu, Qiji Jim},
+  title   = {The Probability of Backtest Overfitting},
+  journal = {Journal of Computational Finance},
+  volume  = {20},
+  number  = {4},
+  pages   = {39--69},
+  year    = {2017}
+}
+
+@article{harvey2016cross,
+  author  = {Harvey, Campbell R. and Liu, Yan and Zhu, Heqing},
+  title   = {...and the Cross-Section of Expected Returns},
+  journal = {The Review of Financial Studies},
+  volume  = {29},
+  number  = {1},
+  pages   = {5--68},
+  year    = {2016}
+}
+
+@article{novymarx2016taxonomy,
+  author  = {Novy-Marx, Robert and Velikov, Mihail},
+  title   = {A Taxonomy of Anomalies and Their Trading Costs},
+  journal = {The Review of Financial Studies},
+  volume  = {29},
+  number  = {1},
+  pages   = {104--147},
+  year    = {2016}
+}
+
+@book{pardo2008evaluation,
+  author    = {Pardo, Robert},
+  title     = {The Evaluation and Optimization of Trading Strategies},
+  publisher = {John Wiley \& Sons},
+  year      = {2008}
+}
+
+@inproceedings{kingma2015adam,
+  author    = {Kingma, Diederik P. and Ba, Jimmy},
+  title     = {Adam: A Method for Stochastic Optimization},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2015},
+  eprint    = {1412.6980},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{loshchilov2019decoupled,
+  author    = {Loshchilov, Ilya and Hutter, Frank},
+  title     = {Decoupled Weight Decay Regularization},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2019},
+  eprint    = {1711.05101},
+  archivePrefix = {arXiv}
+}
+
+@article{ba2016layer,
+  author  = {Ba, Jimmy Lei and Kiros, Jamie Ryan and Hinton, Geoffrey E.},
+  title   = {Layer Normalization},
+  journal = {arXiv preprint arXiv:1607.06450},
+  year    = {2016},
+  eprint  = {1607.06450},
+  archivePrefix = {arXiv}
+}
+
+@article{hendrycks2016gelu,
+  author  = {Hendrycks, Dan and Gimpel, Kevin},
+  title   = {Gaussian Error Linear Units (GELUs)},
+  journal = {arXiv preprint arXiv:1606.08415},
+  year    = {2016},
+  eprint  = {1606.08415},
+  archivePrefix = {arXiv}
+}
+
+@article{srivastava2014dropout,
+  author  = {Srivastava, Nitish and Hinton, Geoffrey and Krizhevsky, Alex and Sutskever, Ilya and Salakhutdinov, Ruslan},
+  title   = {Dropout: A Simple Way to Prevent Neural Networks from Overfitting},
+  journal = {Journal of Machine Learning Research},
+  volume  = {15},
+  pages   = {1929--1958},
+  year    = {2014}
+}

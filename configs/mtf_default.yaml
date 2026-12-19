@@ -1,0 +1,101 @@
+# Multi-timeframe research default configuration (Phases 1-2 baseline).
+#
+# Merged underneath experiment configs with `configs/mtf_*.yaml`.  Data source
+# is Dukascopy raw parquet built by scripts/download_dukascopy.py and
+# scripts/build_bars.py.
+
+data:
+  source: dukascopy
+  raw_dir: null
+
+mtf:
+  # Initial FX universe (Phase 1 focus: EURUSD; the other four are the next
+  # instruments proposed by the research design).
+  pairs: [EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD]
+  # Six synchronized timeframes, from finest to coarsest.
+  timeframes: [1m, 5m, 15m, 1h, 4h, 1d]
+  # Initial context lengths (number of completed candles per timeframe).
+  lookbacks:
+    1m: 2048
+    5m: 1024
+    15m: 512
+    1h: 512
+    4h: 256
+    1d: 128
+  # Decision clock used to sample synchronized multi-timeframe snapshots.
+  anchor: 1m
+  feature_blocks: [technical, price_action, market_structure, volatility]
+  normalization_clip: 8.0
+  # Chronological split fractions of the anchor decision clock.
+  splits:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # Purge/embargo between splits measured in calendar days (applied to the
+  # decision clock so no training label can overlap validation/test anchors).
+  embargo_days: 2.0
+  # Forecast horizons per timeframe, expressed in own-timeframe candles.
+  # (1, 3, 6, 12, 24 as required for each head; models may use any subset.)
+  forecast_horizons:
+    1m: [1, 3, 6, 12, 24]
+    5m: [1, 3, 6, 12, 24]
+    15m: [1, 3, 6, 12, 24]
+    1h: [1, 3, 6, 12, 24]
+    4h: [1, 3, 6, 12, 24]
+    1d: [1, 3, 6, 12, 24]
+
+  # ------------------------------------------------------------------
+  # Initial model configuration (multi-timeframe Transformer + specialists)
+  # ------------------------------------------------------------------
+  model:
+    d_model: 128
+    n_heads: 4
+    n_layers: 3
+    ff_dim: 256
+    dropout: 0.1
+    tokens_per_tf: 32       # 32 patches per timeframe -> 192 joint tokens
+    expert_hidden: 128
+
+  # ------------------------------------------------------------------
+  # Train / validation protocol for step2_train_validate.py
+  # ------------------------------------------------------------------
+  train:
+    batch_size: 32
+    epochs: 12
+    lr: 0.0003
+    weight_decay: 0.01
+    grad_clip: 1.0
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+    samples_per_epoch: 12800
+    eval_samples: 4096
+    test_samples: 8192
+    baseline_samples: 65536
+    eval_batch_size: 64
+    early_stopping_patience: 4
+    min_epochs: 2
+    amp: true
+    log_every_steps: 25
+    # Forecast quantiles (increasing) for pinball loss and interval coverage.
+    quantiles: [0.1, 0.5, 0.9]
+    pinball_weight: 1.0
+    direction_weight: 1.0
+    gate_entropy_weight: 0.01
+    # SELL/HOLD/BUY direction labels on the anchor timeframe: horizon in
+    # anchor candles and dead zone = round-trip cost in bps (2 x 0.6 bps).
+    direction_horizon: 12
+    direction_cost_bps: 1.2
+
+  output:
+    run_dir: artifacts/mtf/train_val
+    checkpoint_dir: checkpoints/mtf
+    test_dir: artifacts/mtf/test
+
+# Shared research settings used by later phases (labels, experts, evaluation).
+research:
+  seed: 1337
+  device: cuda
+  # Triple-barrier defaults are resolved per timeframe in Phase 3 configs;
+  # these are anchor-independent placeholders documented in the protocol.
+  calibration: temperature
+  cost_bps_per_leg: 0.6

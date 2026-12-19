@@ -1,0 +1,5 @@
+# Two-hidden-layer MLP for next-100-candle forecasting (merged over forecast_default.yaml)
+model:
+  name: mlp
+  hidden: 128
+  dropout: 0.1

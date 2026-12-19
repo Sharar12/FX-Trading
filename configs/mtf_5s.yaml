@@ -1,0 +1,96 @@
+# 5-second MTF experiment: anchor 5s, TP/SL (triple-barrier) + TP/SL level heads.
+#
+# Merged underneath configs/mtf_default.yaml.  The 5s / 10s / 30s streams cover
+# 2026-11-19 .. 2026-12-18 (about 30 days); 1m / 5m / 15m have longer history.
+# Run the three root scripts unchanged:
+#     step1_download_data.py -> step2_train_validate.py -> step3_test.py
+
+data:
+  source: dukascopy
+  raw_dir: null
+
+mtf:
+  pairs: [EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD]
+  timeframes: [5s, 10s, 30s, 1m, 5m, 15m]
+  lookbacks:
+    5s: 2048
+    10s: 1024
+    30s: 512
+    1m: 512
+    5m: 256
+    15m: 128
+  anchor: 5s
+  feature_blocks: [technical, price_action, market_structure, volatility]
+  normalization_clip: 8.0
+  splits:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # 0.5 day = 12 h, longer than the largest label horizon (15m x 24 = 6 h).
+  embargo_days: 0.5
+  forecast_horizons:
+    5s: [1, 3, 6, 12, 24, 60]      # 60 x 5s = 5 min (direction horizon)
+    10s: [1, 3, 6, 12, 24]
+    30s: [1, 3, 6, 12, 24]
+    1m: [1, 3, 6, 12, 24]
+    5m: [1, 3, 6, 12, 24]
+    15m: [1, 3, 6, 12, 24]
+
+  model:
+    d_model: 128
+    n_heads: 4
+    n_layers: 3
+    ff_dim: 256
+    dropout: 0.1
+    tokens_per_tf: 32
+    expert_hidden: 128
+
+  train:
+    batch_size: 32
+    epochs: 12
+    lr: 0.0003
+    weight_decay: 0.01
+    grad_clip: 1.0
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+    samples_per_epoch: 16000
+    eval_samples: 4096
+    test_samples: 8192
+    baseline_samples: 65536
+    eval_batch_size: 64
+    early_stopping_patience: 4
+    min_epochs: 2
+    amp: true
+    log_every_steps: 25
+    quantiles: [0.1, 0.5, 0.9]
+    pinball_weight: 1.0
+    direction_weight: 1.0
+    gate_entropy_weight: 0.01
+    # Anchor-timeframe direction label: 60 x 5s = 5 min, dead zone = 1.2 bps.
+    direction_horizon: 60
+    direction_cost_bps: 1.2
+
+  # TP/SL triple-barrier trade heads on the anchor (5s) timeframe.
+  # For each anchor a LONG and a SHORT bracket is simulated over the next
+  # horizon_candles bars: TP +4 bps touched before SL -4 bps (conservative tie
+  # handling: SL first), else TIMEOUT at the horizon close.
+  trade:
+    enabled: true
+    horizon_candles: 180          # 180 x 5s = 15 minutes
+    tp_bps: 4.0
+    sl_bps: 4.0
+    cost_bps: 1.2                 # round-trip cost subtracted per executed trade
+    outcome_weight: 1.0           # weight of 3-class outcome cross-entropy
+    level_weight: 1.0             # weight of TP/SL excursion regression
+    level_beta: 1.0               # SmoothL1 beta for predicted TP/SL distances
+
+  output:
+    run_dir: artifacts/mtf_5s/train_val
+    checkpoint_dir: checkpoints/mtf_5s
+    test_dir: artifacts/mtf_5s/test
+
+research:
+  seed: 1337
+  device: cuda
+  calibration: temperature
+  cost_bps_per_leg: 0.6

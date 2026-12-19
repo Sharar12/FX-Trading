@@ -1,0 +1,7 @@
+# 2-layer LSTM encoder -> 100-step linear head (merged over forecast_default.yaml)
+model:
+  name: lstm
+  d_model: 128
+  n_layers: 2
+  dropout: 0.1
+  pooling: last

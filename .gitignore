@@ -1,0 +1,12 @@
+.venv/
+.python/
+.cache/
+__pycache__/
+*.pyc
+data/
+artifacts/
+tools/dukascopy-node/node_modules/
+data/raw/*/.csv/
+checkpoints/
+.idea/
+

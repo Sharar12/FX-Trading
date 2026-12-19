@@ -1,0 +1,93 @@
+# 1-minute EURUSD research experiment (reviewer-priority #1/#2).
+#
+# Single timeframe (1m only), multi-year local Dukascopy history
+# (2021-01-03 .. 2026-12-18, ~2.22M 1m candles).  Input window = 2048 completed
+# 1m candles (~34 hours); forecast / direction / TP-SL horizon = 60 x 1m
+# candles (1 hour).  TP +12 / SL -12 bps with 1.2 bps round-trip cost gives a
+# breakeven resolved win rate of (12 + 1.2) / 24 = 55% (versus 65% at +/-4 bps).
+#
+# Merged underneath configs/mtf_default.yaml.  Run:
+#     step2_train_validate.py -> step3_test.py
+
+data:
+  source: dukascopy
+  raw_dir: null
+
+mtf:
+  pairs: [EURUSD]
+  timeframes: [1m]
+  lookbacks:
+    1m: 2048
+  anchor: 1m
+  feature_blocks: [technical, price_action, market_structure, volatility]
+  normalization_clip: 8.0
+  splits:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # Longer than the 60 x 1m = 1 hour label horizon.
+  embargo_days: 0.5
+  forecast_horizons:
+    1m: [60]
+
+  model:
+    d_model: 64
+    n_heads: 4
+    n_layers: 2
+    ff_dim: 128
+    dropout: 0.2
+    tokens_per_tf: 32
+    expert_hidden: 64
+
+  train:
+    batch_size: 4096
+    epochs: 20
+    lr: 0.0001
+    weight_decay: 0.05
+    grad_clip: 1.0
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+    # Capped to train split size -> all usable training anchors every epoch.
+    samples_per_epoch: 2000000
+    # Capped to val split size -> full chronological validation each epoch.
+    eval_samples: 1000000
+    # Capped to test split size -> full chronological test split in step3.
+    test_samples: 1000000
+    baseline_samples: 65536
+    eval_batch_size: 64
+    early_stopping_patience: 4
+    min_epochs: 2
+    amp: true
+    log_every_steps: 50
+    quantiles: [0.1, 0.5, 0.9]
+    pinball_weight: 1.0
+    direction_weight: 1.0
+    gate_entropy_weight: 0.01
+    # Binary SELL/BUY sign of the 60 x 1m = 1h forward return (no HOLD class).
+    direction_horizon: 60
+    direction_include_hold: false
+    direction_cost_bps: 1.2
+
+  # TP/SL triple-barrier trade heads on the 1m timeframe.
+  # LONG and SHORT brackets over the next 60 x 1m candles: TP +12 bps before
+  # SL -12 bps (same-candle tie -> SL first), else TIMEOUT at horizon close.
+  trade:
+    enabled: true
+    horizon_candles: 60
+    tp_bps: 12.0
+    sl_bps: 12.0
+    cost_bps: 1.2
+    outcome_weight: 1.0
+    level_weight: 1.0
+    level_beta: 1.0
+
+  output:
+    run_dir: artifacts/mtf_1m_l60/train_val
+    checkpoint_dir: checkpoints/mtf_1m_l60
+    test_dir: artifacts/mtf_1m_l60/test
+
+research:
+  seed: 1337
+  device: cuda
+  calibration: temperature
+  cost_bps_per_leg: 0.6

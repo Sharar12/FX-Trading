@@ -3,10 +3,11 @@
 .cache/
 __pycache__/
 *.pyc
-data/
+# Project-root data only — src/fxtrade/data/ is source code and must be tracked.
+/data/
 artifacts/
+checkpoints/
+results/
 tools/dukascopy-node/node_modules/
 data/raw/*/.csv/
-checkpoints/
 .idea/
-
